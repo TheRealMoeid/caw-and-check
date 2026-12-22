@@ -30,8 +30,15 @@ const ICON_USER: &str = r##"<svg viewBox="0 0 24 24" fill="none" stroke="current
 
 const ICON_LOCK: &str = r##"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.2" width="14" height="10" rx="2.6"/><path d="M8 10.2V7.5a4 4 0 0 1 8 0v2.7"/></svg>"##;
 
+/// Renders a named inline interface icon by key.
+///
+/// Unknown keys fall back to the move-list glyph so a typo never leaves an
+/// empty control. Icons are decorative and hidden from assistive technology.
 #[component]
-pub fn Icon(name: &'static str) -> impl IntoView {
+pub fn Icon(
+    /// Key of the inline icon to render.
+    name: &'static str,
+) -> impl IntoView {
     let markup = match name {
         "learn" => ICON_LEARN,
         "play" => ICON_PLAY,

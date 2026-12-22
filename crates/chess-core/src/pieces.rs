@@ -4,6 +4,9 @@
 //! [`PieceSet`]. Introducing another SVG set later means adding a variant
 //! here and a matching folder under `assets/pieces/`; board rendering does
 //! not need to know individual filenames.
+//!
+//! These types describe *what a piece is* for display and, later, domain
+//! bookkeeping. They do not generate or validate chess moves.
 
 use std::fmt;
 
@@ -13,14 +16,17 @@ pub const ACTIVE_PIECE_SET: PieceSet = PieceSet::Sahne;
 /// Side of the board a piece belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Color {
+    /// White pieces, which start on ranks 1 and 2.
     White,
+    /// Black pieces, which start on ranks 7 and 8.
     Black,
 }
 
 impl Color {
+    /// Both colors, white first.
     pub const ALL: [Self; 2] = [Self::White, Self::Black];
 
-    /// Prefix used by the vendored Sahne SVG filenames.
+    /// Prefix used by the vendored Sahne SVG filenames (`w` or `b`).
     pub const fn prefix(self) -> &'static str {
         match self {
             Self::White => "w",
@@ -28,6 +34,7 @@ impl Color {
         }
     }
 
+    /// Human-readable color name for accessible labels and display text.
     pub const fn label(self) -> &'static str {
         match self {
             Self::White => "White",
@@ -39,15 +46,22 @@ impl Color {
 /// The six chess piece types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PieceKind {
+    /// The king, whose safety defines check and checkmate.
     King,
+    /// The queen, moving along ranks, files and diagonals.
     Queen,
+    /// The rook, moving along ranks and files.
     Rook,
+    /// The bishop, moving along diagonals.
     Bishop,
+    /// The knight, moving in an L-shape and jumping over pieces.
     Knight,
+    /// The pawn, moving forward and capturing diagonally.
     Pawn,
 }
 
 impl PieceKind {
+    /// All six piece kinds in conventional descending value order.
     pub const ALL: [Self; 6] = [
         Self::King,
         Self::Queen,
@@ -69,6 +83,7 @@ impl PieceKind {
         }
     }
 
+    /// Human-readable piece name for display text.
     pub const fn name(self) -> &'static str {
         match self {
             Self::King => "king",
@@ -81,7 +96,7 @@ impl PieceKind {
     }
 }
 
-/// A coloured piece. This is identity only, not a rules-engine type.
+/// A colored piece. This is identity only, not a rules-engine type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Piece {
     color: Color,
@@ -89,19 +104,25 @@ pub struct Piece {
 }
 
 impl Piece {
+    /// Creates a piece from its color and kind.
     pub const fn new(color: Color, kind: PieceKind) -> Self {
         Self { color, kind }
     }
 
+    /// Returns which side the piece belongs to.
     pub const fn color(self) -> Color {
         self.color
     }
 
+    /// Returns the piece's kind.
     pub const fn kind(self) -> PieceKind {
         self.kind
     }
 
     /// Browser-relative path to this piece's artwork in `set`.
+    ///
+    /// Paths are relative to the site root and are copied locally by Trunk;
+    /// they never reference a remote host.
     pub fn asset_path(self, set: PieceSet) -> String {
         format!(
             "assets/pieces/{}/{}{}.svg",
@@ -141,7 +162,7 @@ impl PieceSet {
     }
 }
 
-/// All twelve coloured pieces, in white-then-black order.
+/// All twelve colored pieces, in white-then-black order.
 pub const fn all_pieces() -> [Piece; 12] {
     [
         Piece::new(Color::White, PieceKind::King),

@@ -8,6 +8,7 @@ use super::side_panel::SidePanel;
 use super::top_bar::{MobileNav, TopBar};
 use crate::board::BoardPreview;
 
+/// Composes the responsive play-screen shell: top bar, stage, side panel and footer.
 #[component]
 pub fn App() -> impl IntoView {
     view! {

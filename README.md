@@ -2,115 +2,184 @@
 
 **Learn the game. Outsmart the bird.**
 
-Caw & Check is a playful, Duolingo-inspired chess learning game built in Rust.
-The long-term product combines a custom opponent ladder from 100 to 1500, an
-interactive chess tutor with an original crow coach, bite-sized lessons and a
-full game review desk.
+Caw & Check is an open-source chess learning game for the browser, built
+entirely in Rust and compiled to WebAssembly. Its long-term goal is to pair a
+custom opponent ladder (100–1500) and a full game-review desk with bite-sized
+interactive lessons and one opinionated crow coach, **Rook**.
 
-> **Current status: foundation preview.** This repository currently contains
-> the responsive visual shell only. The board, coach quote, stats and analysis
-> panel are static previews; chess rules, engine, bot profiles, lessons,
-> dialogue and progression are not implemented yet.
+Caw & Check is an original project and is not affiliated with or endorsed by
+Duolingo or any other chess or learning product.
 
-## What is in this milestone
+## Current Status
 
-- Cargo workspace with the `caw-and-check` Leptos/WebAssembly application and
-  the pure-Rust `caw-and-check-core` crate.
-- Responsive play-screen shell: header, desktop navigation, mobile bottom nav,
-  player strips, preview board, coach dock, analysis side panel and footer.
-- The twelve chess-piece SVGs from **Sahne Chess & Checkers Pieces** vendored
-  locally under their MIT No Attribution license.
-- The user-provided `Untitled.png` shown uncropped in the side panel beside the
-  board.
-- Original theatrical crow coach artwork (`Rook`) and brand favicon.
-- Self-hosted Fredoka and Nunito fonts so the page makes no third-party
-  requests at runtime.
-- Native asset/license tests plus `trunk build` browser-bundle verification.
+**Foundation milestone complete (`0.1.0`, pre-release preview).**
+
+The repository currently contains the visual foundation and its documentation
+only:
+
+- **Implemented:** a responsive play-screen shell rendered with Leptos
+  client-side rendering and WebAssembly — header, desktop navigation, mobile
+  bottom navigation, player strips, static preview board, coach introduction,
+  analysis side panel, move-history placeholder and footer.
+- **Implemented:** a Cargo workspace with the pure-Rust
+  `caw-and-check-core` crate behind the `caw-and-check` application.
+- **Implemented:** all twelve chess pieces from the vendored Sahne SVG set,
+  mapped through a piece-set abstraction; an original Rook crow SVG and
+  favicon; self-hosted Fredoka and Nunito fonts with their license texts.
+- **Implemented:** the supplied `Untitled.png` analysis image, displayed
+  uncropped in the side panel beside the board on desktop and below the board
+  on narrow screens.
+- **Implemented:** native tests for piece/path mapping, the static preview
+  fixture and vendored assets, plus formatting, lint and build checks.
+- **Not implemented yet:** chess rules and legal-move generation, an
+  interactive board, game history or replay, bot/engine profiles, calibration,
+  lessons, dialogue events, XP/streak/rating logic, persistence or online play.
+  The board, ratings and coach text are intentionally static previews, and
+  Learn/Review/replay controls are disabled.
+
+See [`docs/ROADMAP.md`](docs/ROADMAP.md) for milestone status and scope.
+
+## Goals
+
+- Make learning chess playful, clear and approachable for beginners.
+- Offer a gradual opponent ladder from 100 to 1500 with human-like,
+  calibrated behavior (planned; not implemented).
+- Keep chess strength separate from the coach's character and voice so more
+  characters can be introduced later without touching the engine (design
+  contract; not implemented).
+- Keep the live game authoritative and game review read-only and separate
+  (design contract; not implemented).
+- Stay a client-side, offline-friendly browser app with no runtime
+  third-party network requests and no backend for v1.
+
+## Technology Stack
+
+| Area | Choice |
+| --- | --- |
+| Language | Rust 1.100.1 verified (edition 2024) |
+| UI | Leptos 0.8.23 with client-side rendering (`csr`) |
+| Browser target | `wasm32-unknown-unknown` |
+| Build and dev server | Trunk 0.22.3 |
+| Runtime helper | `console_error_panic_hook` 0.1.7 |
+| Styling | Hand-authored responsive CSS in `styles/main.css`; no CSS framework |
+| Assets | Vendored SVG pieces, original SVG artwork, self-hosted TTF fonts, PNG |
+| Testing | `cargo test`, `cargo fmt`, `cargo clippy`, `cargo doc`, `trunk build` |
+
+`shakmaty` and an engine crate are planned for later milestones; neither is a
+dependency today. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the
+[ADRs](docs/decisions/README.md).
 
 ## Prerequisites
 
-- Rust toolchain (verified with Rust 1.100.1, edition 2024).
+- Rust 1.100.1 or a compatible toolchain with Cargo. The project uses edition
+  2024, which requires Rust 1.85 or newer.
 - The WebAssembly target:
 
   ```powershell
   rustup target add wasm32-unknown-unknown
   ```
 
-- [Trunk](https://trunkrs.dev/) 0.22.3. Either install a release binary from
-  the Trunk releases page or run:
+- [Trunk](https://trunkrs.dev/) 0.22.3. Install the release binary from the
+  [Trunk releases page](https://github.com/trunk-rs/trunk/releases/tag/v0.22.3)
+  or run:
 
   ```powershell
-  cargo install trunk --locked
+  cargo install trunk --locked --version 0.22.3
   ```
 
-## Run locally
+- A modern browser. Foundation verification used Microsoft Edge 159 at desktop,
+  tablet and mobile widths.
 
-From the repository root (`chess_game/`):
+## Installation
+
+Clone the public repository and enter its root:
+
+```powershell
+git clone https://github.com/TheRealMoeid/caw-and-check.git
+cd caw-and-check
+```
+
+Then add the WebAssembly target and install Trunk as shown under
+[Prerequisites](#prerequisites). No Node.js or package-manager install step is
+required to build or run the app.
+
+## Run Locally
+
+From the repository root:
 
 ```powershell
 trunk serve
 ```
 
-Then open <http://127.0.0.1:8080>. For auto-open:
+Open <http://127.0.0.1:8080>. Use `trunk serve --open` to launch the browser
+automatically. `Trunk.toml` binds to `127.0.0.1:8080` and watches `src`,
+`crates/chess-core/src`, `styles`, `assets` and `index.html`.
+
+The app is client-only: there is no API server, database, account system or
+environment file to configure.
+
+## Testing and Verification
+
+Run the standard checks from the repository root:
 
 ```powershell
-trunk serve --open
+cargo fmt --all -- --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo doc --workspace --no-deps
+trunk build
 ```
 
-`Trunk.toml` binds to `127.0.0.1:8080` and watches `src`, `crates/chess-core/src`,
-`styles`, `assets` and `index.html`.
+At the end of the foundation milestone, `cargo test --workspace` reports
+**11 passed, 0 failed** (5 integration asset tests and 6 core unit tests).
+Browser verification against `trunk serve` covers desktop, tablet and mobile
+layouts: 64 squares, 32 pieces, 12 unique piece SVGs, no broken images, no
+remote requests, loaded fonts, no horizontal overflow, correct side-panel
+placement and an uncropped `Untitled.png`. The manual checklist and test
+categories are documented in [`docs/TESTING.md`](docs/TESTING.md).
 
-## Build and test
+## Production Build
 
 ```powershell
-cargo test --workspace
-trunk build
 trunk build --release
 ```
 
-Native tests cover the core piece mapping and the vendored asset/license
-checks. `trunk build` compiles the browser binary for
-`wasm32-unknown-unknown` and writes the deployable static site to `dist/`.
+Trunk compiles the Rust browser binary for `wasm32-unknown-unknown` in release
+mode and writes a static site to `dist/`, including hashed Wasm, JavaScript and
+CSS bundles plus copied files under `dist/assets/`. Serve the contents of
+`dist/` from a static host at the site root; there is no server-side runtime.
+`dist/` and `target/` are generated and ignored by Git.
 
-## Project layout
+## Documentation
 
-```text
-crates/chess-core/      Pure-Rust piece identity, piece-set mapping, preview fixture
-src/                    Leptos application shell
-  components/           Header, nav, coach dock, side panel, icons
-  board.rs              Static preview board renderer
-styles/main.css         Design tokens and responsive layout
-assets/
-  pieces/sahne/         Vendored SVG chess set + MIT-0 LICENSE
-  fonts/                Self-hosted Fredoka & Nunito + OFL texts
-  coach/rook-crow.svg   Original crow coach artwork
-  Untitled.png          Supplied analysis side-panel image
-tests/                  Native asset and license checks
-docs/ARCHITECTURE.md    Decisions, boundaries and next-milestone contracts
-THIRD_PARTY_NOTICES.md  Third-party asset sources and licenses
+| Document | Purpose |
+| --- | --- |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture, crate responsibilities, dependencies, data flow and design decisions |
+| [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md) | Directory and module map |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Completed, current, planned and blocked milestones |
+| [`docs/TESTING.md`](docs/TESTING.md) | Test categories, commands and browser verification procedure |
+| [`docs/decisions/`](docs/decisions/README.md) | Architecture Decision Records (ADRs) |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development setup, conventions, testing requirements and contribution workflow |
+| [`CHANGELOG.md`](CHANGELOG.md) | Meaningful changes per milestone |
+| [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) | Third-party assets, dependencies, versions, licenses and attribution |
+| [`LICENSE`](LICENSE) | MIT license for original project work |
+
+Rust API documentation can be generated locally with:
+
+```powershell
+cargo doc --workspace --no-deps
+cargo doc --workspace --no-deps --open
 ```
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the reasoning behind the
-workspace split, piece-set mapping, future history contract, and separation of
-bot strength from character identity. Asset credits and license texts are in
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and beside each asset.
+## Licensing
 
-## Not implemented yet
+Original Caw & Check source code, documentation and original artwork (the Rook
+crow coach and favicon) are released under the **MIT License**; see
+[`LICENSE`](LICENSE). Third-party dependencies and assets remain under their
+own licenses; their sources, versions, licenses and attribution requirements
+are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), with license
+texts stored beside the asset files.
 
-- Legal move generation, check/checkmate detection, castling, en passant,
-  promotion (planned: `shakmaty`).
-- Custom engine and calibrated 100–1500 opponent profiles.
-- Interactive board, clocks and game results.
-- Move history, rewind/replay controls and move annotations.
-- Interactive lessons, adaptive practice, XP, streak and rating persistence.
-- Coach events, contextual dialogue, moods and later character-per-tier
-  support.
-- Backend, accounts or online play.
-
-## Recommended next milestone
-
-**Rules and history foundation:** add `shakmaty`, make the board interactive
-with legal-move highlighting and promotion selection, and implement the
-separate live-game and review-snapshot structures with navigation controls.
-That unlocks reviewer mode and gives the engine milestone a correct game state
-to plug into.
+The supplied `assets/Untitled.png` analysis image is not relicensed by the
+project's MIT license; ownership is unchanged. See
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md#user-provided-analysis-image).

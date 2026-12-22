@@ -1,108 +1,186 @@
-# Architecture — foundation milestone
+# Architecture
 
-## Scope of this milestone
+This document describes the architecture that exists **today** at the
+foundation milestone and separates it clearly from design contracts for later
+milestones. For file-level detail see
+[`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md); for major decisions see the
+[ADRs](decisions/README.md).
 
-This repository currently contains the **visual foundation** for Caw & Check:
+## Scope Today
 
-- a Cargo workspace with a Rust/Leptos/WebAssembly application;
+Caw & Check is a client-only Rust/Leptos/WebAssembly application. The
+foundation milestone provides:
+
+- a Cargo workspace with a browser app (`caw-and-check`) and a pure domain
+  crate (`caw-and-check-core`);
 - a static, responsive preview of the play screen;
-- the vendored Sahne chess-piece SVGs behind a piece-set asset mapping;
-- the provided `Untitled.png` analysis image in the side column beside the board;
-- an original SVG crow coach avatar and the shell's visual identity;
-- native tests for the asset manifest and vendored files.
+- the vendored Sahne chess-piece SVGs behind a piece-set mapping;
+- the supplied `Untitled.png` analysis image in the side column;
+- an original SVG crow coach (Rook) used as brand and preview artwork;
+- native tests for the piece/asset model and vendored files;
+- this documentation set.
 
-It deliberately does **not** contain chess rules, move generation, bot search,
-calibration, game history, lesson content, dialogue events, probability models
-or persistence. Those are separate milestones.
+It deliberately does **not** contain chess rules, legal move generation,
+history/replay, bot search or calibration, lesson content, dialogue events,
+probability models, persistence or a backend. Those are separate milestones;
+see [`ROADMAP.md`](ROADMAP.md).
 
-## Workspace layout
+## Principles
+
+1. **Pure logic stays separate from the browser.** `caw-and-check-core` has no
+   Leptos, DOM or WebAssembly dependencies and is tested natively.
+2. **Rendering does not own asset identity.** Board code asks for a piece's
+   path through `Piece::asset_path` instead of hard-coding filenames.
+3. **Everything at runtime is local.** No remote fonts, images, stylesheets or
+   API calls are made by the app.
+4. **Preview copy is honest.** Unimplemented features are disabled or labelled
+   as previews; documentation never presents planned features as available.
+5. **Decisions are recorded.** Significant choices live in ADRs and are linked
+   from the documentation index.
+
+## Runtime Architecture and Data Flow
 
 ```text
-chess_game/
-├─ Cargo.toml                 # workspace + caw-and-check application package
-├─ index.html                 # Trunk entry document
-├─ Trunk.toml                 # build, watch and serve settings
-├─ src/
-│  ├─ lib.rs                  # library entry; wasm32-only mount()
-│  ├─ main.rs                 # browser binary entry point
-│  ├─ board.rs                # preview board renderer
-│  └─ components/
-│     ├─ mod.rs
-│     ├─ app.rs               # page composition
-│     ├─ top_bar.rs           # brand, nav, preview stats, mobile nav
-│     ├─ side_panel.rs        # analysis image + moves placeholder
-│     ├─ coach_dock.rs        # coach introduction
-│     └─ icons.rs             # small inline UI icons
-├─ crates/chess-core/         # pure Rust, no browser dependencies
-│  └─ src/
-│     ├─ pieces.rs            # Piece, Color, PieceKind, PieceSet, asset paths
-│     └─ preview.rs           # static starting-position fixture for the shell
-├─ styles/main.css            # design tokens, fonts, layout, responsive rules
-├─ assets/
-│  ├─ Untitled.png            # supplied side-panel image
-│  ├─ pieces/sahne/           # 12 vendored SVGs + LICENSE + README
-│  ├─ coach/rook-crow.svg     # original character art
-│  ├─ brand/favicon.svg       # original brand mark
-│  └─ fonts/                  # self-hosted Fredoka and Nunito + OFL texts
-├─ tests/foundation_assets.rs # vendored asset, license and hotlink checks
-├─ docs/ARCHITECTURE.md
-├─ THIRD_PARTY_NOTICES.md
-└─ README.md
+Browser
+  │  GET /
+  ▼
+index.html (Trunk entry; hashed CSS/JS/WASM references)
+  │
+  ├─► main-<hash>.css ──► self-hosted font files under assets/fonts/
+  │
+  └─► caw-and-check-<hash>.js + caw-and-check-<hash>_bg.wasm
+          │
+          └─► caw_and_check::mount()
+                  │  wasm32 only: leptos::mount::mount_to_body(App)
+                  ▼
+                App (components/app.rs)
+                  ├─► TopBar / MobileNav        (components/top_bar.rs)
+                  ├─► BoardPreview              (board.rs)
+                  │      │
+                  │      └─► Piece::asset_path(ACTIVE_PIECE_SET)
+                  │              │  assets/pieces/sahne/<color><kind>.svg
+                  │              ▼
+                  │           local SVG files copied by Trunk
+                  ├─► CoachDock                 (components/coach_dock.rs)
+                  │      └─► local assets/coach/rook-crow.svg
+                  └─► SidePanel                 (components/side_panel.rs)
+                         ├─► local assets/Untitled.png
+                         └─► disabled Moves/replay preview controls
 ```
 
-The root package is both the workspace root and the browser application. That
-keeps Trunk's natural entry point at the repository root while allowing pure
-logic crates to live under `crates/` and be tested natively. Future engine,
-curriculum and coach crates are **not** scaffolded as empty folders; they will
-be added when their first real functionality arrives.
+- `index.html` loads the stylesheet and the Trunk-generated module script; the
+  generated JavaScript instantiates the WebAssembly binary and calls `mount()`.
+- `src/main.rs` sets `console_error_panic_hook` and calls
+  `caw_and_check::mount()`. On non-`wasm32` targets `mount()` is a no-op so
+  native tests and tooling can compile the library without a DOM.
+- `App` composes presentation components from `src/components/`. There is no
+  router, store, client-side state machine or network layer yet.
+- `BoardPreview` reads a static `starting_position()` fixture from
+  `caw-and-check-core::preview` and renders 64 squares as one labelled image
+  region. Each occupied square loads its SVG via
+  `Piece::asset_path(ACTIVE_PIECE_SET)`.
+- `SidePanel` renders the provided analysis image at its intrinsic aspect ratio
+  and placeholder move-history/replay UI.
+- Trunk copies `assets/` into `dist/assets/` and hashes generated CSS/JS/WASM
+  files. Nothing is fetched from a third-party origin at runtime.
 
-## Why these choices
+## Crate and Layer Responsibilities
 
-### Leptos CSR + Trunk + WebAssembly
+| Unit | Path | Responsibility | Depends on |
+| --- | --- | --- | --- |
+| `caw-and-check` (workspace root) | `Cargo.toml`, `src/` | Browser binary/library, Leptos views, CSS and asset integration; root of the Cargo workspace and Trunk entry point | `caw-and-check-core`, `leptos`, `console_error_panic_hook` |
+| `caw-and-check-core` | `crates/chess-core/` | Pure-Rust piece identity, piece-set/asset-path mapping and static preview fixture; future home for rules-independent domain primitives | No external crates |
 
-Caw & Check is a client-only application in v1: no backend, accounts or server
-calls. Leptos client-side rendering gives a single Rust codebase from UI through
-to future chess logic, and Trunk handles `wasm-bindgen`, asset copying and local
-serving. Trunk copies `assets/` into `dist/assets/` and hashes the generated
-CSS/JS/WASM files on build.
+There are no empty placeholder crates. Future crates (rules/engine, curriculum,
+coach) will be added only when their first real functionality arrives.
 
-`mount()` is compiled only on `wasm32`. Native builds still compile the library
-and binary for tests, but do not attempt to touch a browser DOM.
+## Important Dependencies
 
-### Pure core crate separate from UI
+| Dependency | Version | Role | License |
+| --- | --- | --- | --- |
+| [`leptos`](https://github.com/leptos-rs/leptos) | `0.8.23` (`csr` feature) | Reactive UI framework compiled to WebAssembly | MIT |
+| [`console_error_panic_hook`](https://github.com/rustwasm/console_error_panic_hook) | `0.1.7` | Routes Rust panics to the browser console | MIT OR Apache-2.0 |
+| [`caw-and-check-core`](../crates/chess-core/Cargo.toml) | workspace `0.1.0` | Local pure-Rust domain crate | MIT |
 
-`caw-and-check-core` has no Leptos, DOM or WebAssembly-specific dependencies.
-It can be tested natively with `cargo test`. The visual shell only needs two
-things from it today:
+Build tooling: Rust 1.100.1 with the `wasm32-unknown-unknown` target and Trunk
+0.22.3. Trunk runs `cargo build --target wasm32-unknown-unknown`, invokes
+`wasm-bindgen` to generate JavaScript glue and the optimized WebAssembly binary,
+processes `index.html` and copies assets. Transitive crates are locked in
+`Cargo.lock`; full third-party notices are in
+[`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 
-1. piece identity and asset paths;
-2. a static starting-position fixture for the preview board.
+`shakmaty` is **not** a dependency yet. It is planned for the rules/history
+milestone. No chess engine, probability model or persistence library is present.
 
-The fixture in `preview.rs` is explicitly **not** a rules engine. It places 32
-pieces in arrays for rendering; it does not generate or validate moves.
+## Build and Asset Pipeline
 
-### Piece artwork behind a piece-set mapping
+1. `index.html` declares the Trunk CSS link (`styles/main.css`) and a
+   `copy-dir` for `assets/`.
+2. `Trunk.toml` sets `target = "index.html"`, `dist = "dist"`, watches `src`,
+   `crates/chess-core/src`, `styles`, `assets` and `index.html`, and serves on
+   `127.0.0.1:8080`.
+3. `trunk build` produces a debug Wasm bundle in `dist/`; `trunk build --release`
+   produces the optimized release bundle. Both are generated artifacts and are
+   ignored by Git.
+4. Assets are referenced by browser-relative paths such as
+   `assets/pieces/sahne/wk.svg`; CSS fonts use root-relative
+   `/assets/fonts/...`. Deploy `dist/` at the site root.
 
-Board rendering never writes a filename such as `wk.svg`. It calls:
+## Design Decisions
 
-```rust
-piece.asset_path(ACTIVE_PIECE_SET)
-```
+Detailed reasoning is recorded in the ADRs:
 
-`Piece` (`color` + `kind`) and `PieceSet` live in `chess-core::pieces`.
-`PieceSet::Sahne` maps every coloured piece to
-`assets/pieces/sahne/<color><kind>.svg`. Adding another SVG set later means
-adding a `PieceSet` variant (or a runtime set identifier) and its asset folder;
-`BoardPreview` does not need to change its filename logic.
+- [ADR-0001](decisions/0001-rust-leptos-wasm-trunk.md): Rust, Leptos CSR,
+  WebAssembly and Trunk for a client-only browser game.
+- [ADR-0002](decisions/0002-workspace-root-app-pure-core.md): root app package
+  plus pure `caw-and-check-core` workspace member.
+- [ADR-0003](decisions/0003-vendored-assets-and-piece-set-mapping.md): vendored
+  pieces/fonts, no runtime hotlinking and a piece-set mapping.
+- [ADR-0004](decisions/0004-licensing.md): MIT for original work, third-party
+  exceptions and the user-provided image.
+- [ADR-0005](decisions/0005-live-state-and-coach-decoupling.md): separate live
+  state from history and bot strength from coach identity (design contract; not
+  implemented).
 
-The twelve Sahne SVGs and their MIT-0 `LICENSE` are vendored locally and copied
-into the bundle by Trunk. Nothing is hotlinked. See
-[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
+### Asset identity and piece sets
 
-### History kept out of live game state (next milestone contract)
+`Piece` (`color` + `kind`), `PieceKind`, `Color`, `PieceSet` and
+`Piece::asset_path` live in `crates/chess-core/src/pieces.rs`. `PieceSet::Sahne`
+maps every coloured piece to `assets/pieces/sahne/<color><kind>.svg`. Adding
+another SVG set later means adding a `PieceSet` variant (or runtime set
+identifier) and its folder; `BoardPreview` does not know individual filenames.
 
-No game history exists yet. The shell reserves a dedicated Moves panel and a
-set of disabled replay controls. When history arrives, its contract is:
+All twelve Sahne SVGs and their MIT-0 `LICENSE` are vendored unmodified in
+`assets/pieces/sahne/`; provenance is recorded in
+`assets/pieces/sahne/README.md` and `THIRD_PARTY_NOTICES.md`. Fredoka and Nunito
+are self-hosted with their OFL texts so the page makes no third-party requests.
+The supplied `Untitled.png` is copied unchanged (517 × 609) and displayed with
+`width: 100%; height: auto` inside the analysis panel, with no crop or fixed
+aspect container. A native test checks its PNG signature and dimensions.
+
+### Styling and accessibility
+
+- `styles/main.css` defines design tokens (colour, radii, spacing, shadows) as
+  CSS custom properties and includes responsive rules down to 320 px.
+- The layout switches from board + side column on desktop to a single column
+  on narrower screens; the side column shows the analysis image and moves
+  placeholder. A fixed mobile bottom navigation appears at ≤960 px.
+- Landmarks, labelled sections, a skip link, visible `:focus-visible` rings,
+  disabled states for future controls and `prefers-reduced-motion` handling are
+  present.
+- The preview board is exposed as a single labelled image rather than 64
+  non-interactive buttons. When legal moves exist, this will be replaced with
+  an accessible interactive grid.
+
+## Contracts for Future Milestones (Not Implemented)
+
+These are design agreements that guide upcoming work. No corresponding code
+exists yet.
+
+### Live game state and history/review
+
+The shell reserves a Moves panel and disabled replay controls, but no game
+history exists. When history arrives:
 
 - the live game state is the authority for legal moves and results;
 - a separate review cursor and snapshot list drive what the board displays;
@@ -111,13 +189,13 @@ set of disabled replay controls. When history arrives, its contract is:
   that game unrated practice;
 - post-game review is read-only.
 
-Keeping these as separate structures from the start avoids accidental
-"rewinding changes the game" bugs later.
+Keeping display/review snapshots separate from live state avoids "rewinding
+changes the game" bugs.
 
-### Bot strength separate from character identity (future contract)
+### Bot strength and coach identity
 
-The implemented coach is a single character, **Rook**, shown in the coach dock
-for the preview screen. Future milestones will keep two independent concepts:
+Only one coach, Rook, is represented today — as static SVG artwork and copy.
+Future milestones will keep independent concepts:
 
 ```text
 difficulty tier (100..1500 Elo) ──► BotId / SkillProfile        (chess strength)
@@ -127,51 +205,30 @@ coach events + engine facts     ──► dialogue selection          (what is s
 
 The engine will know a tier's search and decision profile, never the bird's
 name. The coach will receive typed, already-classified events and facts; it
-will never choose a legal move or alter an evaluation. For the initial version
-all fifteen tiers map to Rook. A later roster map can associate each tier with
-its own character and dialogue dataset without changing engine code.
+will never choose a legal move or alter an evaluation. For v1 all fifteen tiers
+are intended to map to Rook; a later roster map can associate tiers with other
+characters without changing engine code. No 15-character system, dialogue bank
+or bot profile is implemented yet.
 
-No 15-character system, dialogue bank or bot profile is implemented in this
-milestone.
+## Testing and Verification
 
-### Untitled.png without cropping
+- `cargo test --workspace` runs unit tests in `caw-and-check-core` and
+  integration tests in `tests/foundation_assets.rs`.
+- `cargo fmt`, `cargo clippy` and `cargo doc --workspace --no-deps` cover style,
+  lints and public API documentation.
+- `trunk build` and `trunk build --release` verify the browser bundle.
+- Manual browser verification against `trunk serve` checks layout, asset
+  loading, fonts, offlining and accessibility states. See
+  [`TESTING.md`](TESTING.md) for the procedure and current results.
 
-`assets/Untitled.png` is user-provided, 517 × 609 pixels, and kept unchanged.
-The analysis figure uses `width: 100%; height: auto` with no fixed height or
-`object-fit: cover`, so the full image is always visible beside the board on
-desktop and stacks below the board on narrow screens. A native test checks the
-PNG signature and dimensions.
+## Known Limitations
 
-### Fonts, style and accessibility
-
-- Fredoka (display) and Nunito (body) are self-hosted under the SIL Open Font
-  License so the browser makes no remote requests.
-- Visual tokens (colour, radii, spacing, shadows) are CSS custom properties.
-- The shell uses landmark elements, labelled sections, a skip link, visible
-  focus rings, semantic disabled states for future navigation, and responsive
-  layouts down to 320 px.
-- Motion is limited; `prefers-reduced-motion` collapses any transitions.
-- The preview board is one labelled image for assistive technology rather than
-  64 confusing empty buttons. Interactivity will replace that with an
-  accessible grid when legal moves exist.
-
-## Testing in this milestone
-
-- `caw-and-check-core` unit tests cover the 12-piece asset-path mapping,
-  local-only paths, display names and the static starting fixture.
-- `tests/foundation_assets.rs` checks that all 12 Sahne SVGs exist, keep their
-  viewBox, contain no remote references, the MIT-0 license is present, the
-  analysis PNG has the expected dimensions, shell assets exist, and runtime
-  sources contain no remote URLs.
-- `trunk build` verifies the WebAssembly/browser bundle.
-- Browser verification is performed against a running `trunk serve` instance
-  at desktop and mobile widths.
-
-## Known limitations at the end of this milestone
-
-- Navigation items for Learn and Review and all replay buttons are disabled.
-- The board is a static starting position; clicking pieces does nothing.
-- The coach quote is static and has no event or dialogue system behind it.
-- Stats show zero/unrated placeholders; there is no player profile or storage.
-- `shakmaty` is intentionally not yet a dependency; it arrives with the rules
-  layer in the next milestone.
+- Learn, Review and replay controls are disabled; the Moves panel is empty.
+- The board renders a static starting position; there is no interaction,
+  legality checking, clocks or result handling.
+- The coach introduction is static copy; there is no event or dialogue system.
+- Stats show zero/Unrated placeholders; there is no profile, persistence or
+  rating logic.
+- No backend, accounts, online play or telemetry.
+- There is no committed automated browser test harness; browser verification is
+  currently a documented manual checklist.

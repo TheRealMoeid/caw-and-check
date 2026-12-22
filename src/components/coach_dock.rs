@@ -3,6 +3,7 @@
 
 use leptos::prelude::*;
 
+/// Shows Rook's static introduction card under the board.
 #[component]
 pub fn CoachDock() -> impl IntoView {
     view! {

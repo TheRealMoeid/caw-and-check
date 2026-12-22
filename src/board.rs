@@ -5,8 +5,14 @@ use caw_and_check_core::pieces::{ACTIVE_PIECE_SET, Piece};
 use caw_and_check_core::preview::starting_position;
 use leptos::prelude::*;
 
+/// Files in left-to-right order from White's perspective.
 pub const FILES: [char; 8] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
+/// Renders the static starting-position chessboard preview.
+///
+/// Squares are laid out as an accessible image rather than 64 interactive
+/// controls because no legal-move interaction exists in the foundation
+/// milestone. Pieces are requested through [`Piece::asset_path`].
 #[component]
 pub fn BoardPreview() -> impl IntoView {
     let position = starting_position();

@@ -5,6 +5,7 @@ use leptos::prelude::*;
 
 use super::icons::Icon;
 
+/// Renders the analysis image panel and the disabled move-history preview.
 #[component]
 pub fn SidePanel() -> impl IntoView {
     view! {

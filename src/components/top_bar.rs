@@ -4,6 +4,7 @@ use leptos::prelude::*;
 
 use super::icons::Icon;
 
+/// Renders the brand header, desktop navigation and placeholder player stats.
 #[component]
 pub fn TopBar() -> impl IntoView {
     view! {
@@ -90,6 +91,7 @@ pub fn TopBar() -> impl IntoView {
     }
 }
 
+/// Renders the fixed bottom navigation used on narrow screens.
 #[component]
 pub fn MobileNav() -> impl IntoView {
     view! {

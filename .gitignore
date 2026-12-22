@@ -1,2 +1,8 @@
-/target
-/dist
+/target/
+/dist/
+.trunk/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
