@@ -9,8 +9,16 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## [Unreleased]
 
-Nothing yet. Features under consideration are tracked in
-[`docs/ROADMAP.md`](docs/ROADMAP.md) and appear here only once implemented.
+### Changed
+
+- Relicensed original Caw & Check code, documentation and original artwork
+  from MIT to the GNU General Public License, version 3 or later
+  (GPL-3.0-or-later), aligning with the planned `shakmaty` dependency. The full
+  GPL-3.0 text and project notice are now in `LICENSE`, and Cargo metadata
+  declares `GPL-3.0-or-later`. Third-party components remain under their own
+  licenses (including MIT-0 chess pieces and SIL OFL 1.1 fonts);
+  `assets/Untitled.png` remains excluded from the project's license. `shakmaty`
+  is still not a dependency and no Rules & History code has been added.
 
 ## [0.1.0] - 2026-12-23
 
@@ -45,8 +53,9 @@ progression.
 - Foundation documentation: `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
   `docs/ARCHITECTURE.md`, `docs/PROJECT_STRUCTURE.md`, `docs/ROADMAP.md`,
   `docs/TESTING.md`, `docs/decisions/` ADRs and `THIRD_PARTY_NOTICES.md`.
-- MIT project license for original Caw & Check code, documentation and artwork,
-  with third-party exceptions documented in `THIRD_PARTY_NOTICES.md`.
+- Project license for original Caw & Check code, documentation and artwork,
+  with third-party exceptions documented in `THIRD_PARTY_NOTICES.md`
+  (relicensed to GPL-3.0-or-later in Unreleased).
 - `.gitignore` rules for build output, dependency output and common local
   editor/OS artifacts.
 

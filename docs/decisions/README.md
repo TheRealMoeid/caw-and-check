@@ -12,7 +12,7 @@ affect future work; planned features are clearly marked as not implemented.
 | [0001](0001-rust-leptos-wasm-trunk.md) | Rust, Leptos CSR, WebAssembly and Trunk for a client-only browser app | Accepted | 2026-12-22 |
 | [0002](0002-workspace-root-app-pure-core.md) | Root app package plus pure `caw-and-check-core` workspace member | Accepted | 2026-12-22 |
 | [0003](0003-vendored-assets-and-piece-set-mapping.md) | Vendored local assets, self-hosted fonts and piece-set mapping | Accepted | 2026-12-22 |
-| [0004](0004-licensing.md) | MIT licensing for original work with third-party exceptions | Accepted | 2026-12-23 |
+| [0004](0004-licensing.md) | GPL-3.0-or-later licensing for original work with third-party exceptions and image exclusion | Accepted | 2026-12-23 |
 | [0005](0005-live-state-and-coach-decoupling.md) | Separate live state from review history and bot strength from coach identity | Accepted (design contract; not implemented) | 2026-12-22 |
 
 ## Convention

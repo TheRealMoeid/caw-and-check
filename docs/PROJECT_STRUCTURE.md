@@ -13,7 +13,7 @@ caw-and-check/                     # repository root (also the Cargo package roo
 ├─ Cargo.lock                      # pinned dependency graph (committed)
 ├─ Trunk.toml                      # Trunk build/watch/serve configuration
 ├─ index.html                      # Trunk entry document; links CSS and copies assets
-├─ LICENSE                         # MIT license for original project work
+├─ LICENSE                         # GPL-3.0-or-later license for original project work
 ├─ README.md                       # project overview, status, setup and commands
 ├─ CHANGELOG.md                    # milestone-by-milestone change record
 ├─ CONTRIBUTING.md                 # setup, conventions, tests and contribution flow

@@ -96,11 +96,11 @@ file for the application.
 - Any new third-party asset must include its source URL, author, version or
   commit, license text and any attribution requirements. Put license files
   beside the asset and update [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-- Only add assets whose license is compatible with the MIT-licensed project and
-  whose terms are respected. Do not copy artwork or characters from other
+- Only add assets whose license is compatible with the GPL-3.0-or-later project
+  and whose terms are respected. Do not copy artwork or characters from other
   products.
-- `assets/Untitled.png` is a user-supplied image and is not covered by the
-  project's MIT license; do not assume it can be reused separately.
+- `assets/Untitled.png` is a user-supplied image and is excluded from the
+  project's GPL-3.0-or-later license; do not assume it can be reused separately.
 
 ## Testing Requirements
 
@@ -173,8 +173,10 @@ change:
 ## Licensing of Contributions
 
 By contributing to Caw & Check, you agree that your original contributions are
-provided under the project's [MIT License](LICENSE). Do not submit third-party
-code, artwork, fonts, data or other assets unless their license is compatible
-with MIT and you include the required attribution and license text in
+provided under the project's [GNU General Public License v3.0 or later
+(GPL-3.0-or-later)](LICENSE). Do not submit third-party code, artwork, fonts,
+data or other assets unless their license is compatible with GPL-3.0-or-later
+and you include the required attribution and license text in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). If you are unsure, ask in an
-issue before contributing the material.
+issue before contributing the material. Any distribution of the compiled app
+must comply with the GPL's corresponding-source and notice obligations.

@@ -162,7 +162,7 @@ CSS bundles plus copied files under `dist/assets/`. Serve the contents of
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Development setup, conventions, testing requirements and contribution workflow |
 | [`CHANGELOG.md`](CHANGELOG.md) | Meaningful changes per milestone |
 | [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) | Third-party assets, dependencies, versions, licenses and attribution |
-| [`LICENSE`](LICENSE) | MIT license for original project work |
+| [`LICENSE`](LICENSE) | GNU GPL v3.0-or-later license for original project work |
 
 Rust API documentation can be generated locally with:
 
@@ -174,12 +174,19 @@ cargo doc --workspace --no-deps --open
 ## Licensing
 
 Original Caw & Check source code, documentation and original artwork (the Rook
-crow coach and favicon) are released under the **MIT License**; see
-[`LICENSE`](LICENSE). Third-party dependencies and assets remain under their
-own licenses; their sources, versions, licenses and attribution requirements
-are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), with license
-texts stored beside the asset files.
+crow coach, favicon and inline UI icons) are released under the **GNU General
+Public License, version 3 or later (GPL-3.0-or-later)**, copyright 2026 Moeid
+Ghiady; see [`LICENSE`](LICENSE) for the full license text and notice.
+Third-party dependencies and assets are **not** relicensed and remain under
+their own licenses — including the Sahne chess-piece SVGs (MIT No Attribution)
+and the Fredoka and Nunito fonts (SIL Open Font License 1.1). Their sources,
+versions/commits, licenses and attribution requirements are listed in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), with license texts stored
+beside the asset files.
 
-The supplied `assets/Untitled.png` analysis image is not relicensed by the
-project's MIT license; ownership is unchanged. See
+`shakmaty` is not a dependency yet, but GPL-3.0-or-later aligns the project with
+its planned use in the rules and history milestone.
+
+The supplied `assets/Untitled.png` analysis image is **excluded** from the
+project's GPL-3.0-or-later license; ownership and licensing are unchanged. See
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md#user-provided-analysis-image).
