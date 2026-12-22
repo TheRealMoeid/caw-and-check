@@ -56,7 +56,7 @@ not hard-code piece filenames so additional piece sets remain possible later.
 - Updating fonts or piece artwork requires updating provenance notes and
   `THIRD_PARTY_NOTICES.md`.
 - The user-supplied image's reuse rights remain with its owner; it is not
-  automatically MIT-licensed.
+  automatically licensed under the project's GPL-3.0-or-later license.
 
 ## Alternatives Considered
 

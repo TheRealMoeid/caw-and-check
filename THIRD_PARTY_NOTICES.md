@@ -1,10 +1,13 @@
 # Third-Party Notices
 
-Caw & Check is open source under the [MIT License](LICENSE) for its original
-code, documentation and original artwork. This file records the third-party
-assets, tools and dependencies used by the project, their sources, versions or
-commits, licenses and attribution requirements. It is updated in the same
-milestone as any dependency or asset change.
+Caw & Check is open source under the [GNU General Public License, version 3 or
+later (GPL-3.0-or-later)](LICENSE) for its original code, documentation and
+original artwork, copyright 2026 Moeid Ghiady. Third-party components listed
+below are not relicensed by the project's license and remain under their own
+licenses. This file records the third-party assets, tools and dependencies used
+by the project, their sources, versions or commits, licenses and attribution
+requirements. It is updated in the same milestone as any dependency or asset
+change.
 
 Nothing in this repository is hotlinked at runtime: all assets needed by the
 app are vendored under `assets/` and copied into `dist/` by Trunk.
@@ -87,9 +90,10 @@ app are vendored under `assets/` and copied into `dist/` by Trunk.
   screenshots an analysis interface whose embedded third-party names/logos
   remain the property of their respective owners.
 - **License / attribution:** ownership and licensing are unchanged by its
-  inclusion. It is **not** relicensed under the project's MIT license; it is
-  displayed uncropped as part of the app preview. Do not reuse it separately
-  without permission from its owner.
+  inclusion. It is **not** relicensed under the project's GPL-3.0-or-later
+  license and is excluded from that license grant; it is displayed uncropped as
+  part of the app preview. Do not reuse it separately without permission from
+  its owner.
 - **Tests:** `tests/foundation_assets.rs` checks its PNG signature and
   517 × 609 dimensions; layout renders it at intrinsic aspect ratio.
 
@@ -97,7 +101,8 @@ app are vendored under `assets/` and copied into `dist/` by Trunk.
 
 - `assets/coach/rook-crow.svg` (Rook, the crow coach) and
   `assets/brand/favicon.svg` were drawn for Caw & Check as original project
-  artwork and are licensed under the project's [MIT License](LICENSE).
+  artwork and are licensed under the project's [GNU GPL v3.0-or-later
+  license](LICENSE).
 - The inline UI icons in `src/components/icons.rs` are simple glyphs authored
   for this project under the same license.
 - They do not reproduce Duolingo's Oscar or any other third-party character.
@@ -124,7 +129,10 @@ the local workspace crate plus the two direct crates below.
 | `leptos` | 0.8.23 (`csr` feature) | Greg Johnston | <https://github.com/leptos-rs/leptos> | MIT | Reactive UI framework compiled to WebAssembly |
 | `console_error_panic_hook` | 0.1.7 | Nick Fitzgerald | <https://github.com/rustwasm/console_error_panic_hook> | Apache-2.0 OR MIT | Routes Rust panics to the browser console |
 
-`caw-and-check-core` is original project code under the root [MIT License](LICENSE).
+`caw-and-check-core` is original project code under the root
+[GPL-3.0-or-later license](LICENSE). `shakmaty` is **not** a dependency in the
+current lockfile; it is planned for the rules/history milestone and the project
+license has been aligned with its GPL-3.0-or-later terms.
 
 ## Transitive Rust Dependencies
 

@@ -100,7 +100,7 @@ coach) will be added only when their first real functionality arrives.
 | --- | --- | --- | --- |
 | [`leptos`](https://github.com/leptos-rs/leptos) | `0.8.23` (`csr` feature) | Reactive UI framework compiled to WebAssembly | MIT |
 | [`console_error_panic_hook`](https://github.com/rustwasm/console_error_panic_hook) | `0.1.7` | Routes Rust panics to the browser console | MIT OR Apache-2.0 |
-| [`caw-and-check-core`](../crates/chess-core/Cargo.toml) | workspace `0.1.0` | Local pure-Rust domain crate | MIT |
+| [`caw-and-check-core`](../crates/chess-core/Cargo.toml) | workspace `0.1.0` | Local pure-Rust domain crate | GPL-3.0-or-later |
 
 Build tooling: Rust 1.100.1 with the `wasm32-unknown-unknown` target and Trunk
 0.22.3. Trunk runs `cargo build --target wasm32-unknown-unknown`, invokes
@@ -136,8 +136,8 @@ Detailed reasoning is recorded in the ADRs:
   plus pure `caw-and-check-core` workspace member.
 - [ADR-0003](decisions/0003-vendored-assets-and-piece-set-mapping.md): vendored
   pieces/fonts, no runtime hotlinking and a piece-set mapping.
-- [ADR-0004](decisions/0004-licensing.md): MIT for original work, third-party
-  exceptions and the user-provided image.
+- [ADR-0004](decisions/0004-licensing.md): GPL-3.0-or-later for original work,
+  third-party exceptions and the excluded user-provided image.
 - [ADR-0005](decisions/0005-live-state-and-coach-decoupling.md): separate live
   state from history and bot strength from coach identity (design contract; not
   implemented).

@@ -21,7 +21,8 @@ and avoid scaffolding empty crates for work not yet started.
   **`crates/chess-core`**, package name **`caw-and-check-core`**, with no
   external dependencies and no Leptos/DOM/WebAssembly references.
 - Declare shared workspace package metadata (`version = "0.1.0"`,
-  `edition = "2024"`, `license = "MIT"`) at the workspace root.
+  `edition = "2024"`, and the project license recorded in
+  [ADR-0004](0004-licensing.md)) at the workspace root.
 - Do **not** scaffold placeholder crates for engine, curriculum or coach work;
   add crates only when their first real functionality arrives.
 
