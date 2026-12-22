@@ -1,0 +1,8 @@
+[package]
+name = "caw-and-check-core"
+version.workspace = true
+edition.workspace = true
+description = "Pure-Rust domain primitives for Caw & Check"
+publish = false
+
+[dependencies]

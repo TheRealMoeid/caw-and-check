@@ -1,0 +1,32 @@
+[workspace]
+members = ["crates/chess-core"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+caw-and-check-core = { path = "crates/chess-core" }
+console_error_panic_hook = "0.1.7"
+leptos = { version = "0.8.23", features = ["csr"] }
+
+[package]
+name = "caw-and-check"
+version.workspace = true
+edition.workspace = true
+description = "Caw & Check - Learn the game. Outsmart the bird."
+publish = false
+
+[lib]
+name = "caw_and_check"
+path = "src/lib.rs"
+
+[[bin]]
+name = "caw-and-check"
+path = "src/main.rs"
+
+[dependencies]
+caw-and-check-core.workspace = true
+console_error_panic_hook.workspace = true
+leptos.workspace = true
