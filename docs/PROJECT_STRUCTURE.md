@@ -1,7 +1,7 @@
 # Project Structure
 
 This document maps the repository's directories and modules as they exist at
-the foundation milestone. For architectural reasoning and data flow see
+the Rules & History milestone. For architectural reasoning and data flow see
 [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Repository Tree
@@ -12,7 +12,7 @@ caw-and-check/                     # repository root (also the Cargo package roo
 ├─ Cargo.toml                      # workspace + caw-and-check application package
 ├─ Cargo.lock                      # pinned dependency graph (committed)
 ├─ Trunk.toml                      # Trunk build/watch/serve configuration
-├─ index.html                      # Trunk entry document; links CSS and copies assets
+├─ index.html                      # Trunk entry document; links CSS and copies assets/licenses
 ├─ LICENSE                         # GPL-3.0-or-later license for original project work
 ├─ README.md                       # project overview, status, setup and commands
 ├─ CHANGELOG.md                    # milestone-by-milestone change record
@@ -39,26 +39,35 @@ caw-and-check/                     # repository root (also the Cargo package roo
 │        └─ wb.svg wk.svg wn.svg wp.svg wq.svg wr.svg   # White pieces
 ├─ crates/
 │  └─ chess-core/                  # pure-Rust domain crate (no browser dependencies)
-│     ├─ Cargo.toml
-│     └─ src/
-│        ├─ lib.rs                 # crate docs and module declarations
-│        ├─ pieces.rs              # Piece, Color, PieceKind, PieceSet, asset paths
-│        └─ preview.rs             # static starting-position fixture and its tests
+│     ├─ Cargo.toml                # depends on shakmaty 0.31.0
+│     ├─ src/
+│     │  ├─ lib.rs                 # crate docs and module declarations
+│     │  ├─ pieces.rs              # Piece, Color, PieceKind, PieceSet, asset paths
+│     │  ├─ position.rs            # Square, Move, Position, FEN/SAN, legal moves/status
+│     │  ├─ game.rs                # Game, MoveRecord, draws, takeback, repetition
+│     │  └─ review.rs              # ReviewCursor over game snapshots (read-only)
+│     └─ tests/
+│        ├─ rules.rs               # perft, castling, en passant, promotion, status, SAN/FEN
+│        └─ history.rs             # snapshots, review, takeback, repetition and draw rules
 ├─ src/                            # caw-and-check Leptos application crate
 │  ├─ main.rs                      # binary entry: panic hook + mount()
 │  ├─ lib.rs                       # library entry, wasm32-only mount(), module exports
-│  ├─ board.rs                     # static BoardPreview component
+│  ├─ board.rs                     # ChessBoard grid + PromotionPicker
+│  ├─ play.rs                      # PlayState controller, move-list/status helpers, unit tests
 │  └─ components/
 │     ├─ mod.rs                    # component module declarations
-│     ├─ app.rs                    # App: page composition and shell copy
-│     ├─ top_bar.rs                # TopBar, MobileNav, preview stat chips
-│     ├─ side_panel.rs             # SidePanel: analysis image + moves/replay placeholder
+│     ├─ app.rs                    # App: provides PlayState and composes the screen
+│     ├─ top_bar.rs                # TopBar (local actions) and MobileNav
+│     ├─ player_strip.rs           # PlayerStrip: local roles, turn state, piece avatars
+│     ├─ game_controls.rs          # status banner, draw claims, review banner, actions
+│     ├─ dialogs.rs                # AboutDialog and ConfirmDialog native dialogs
+│     ├─ side_panel.rs             # analysis image, move list/review nav, read-only FEN
 │     ├─ coach_dock.rs             # CoachDock: static Rook introduction
 │     └─ icons.rs                  # inline UI icon set used by components
 ├─ styles/
-│  └─ main.css                     # tokens, font faces, layout, responsive rules
+│  └─ main.css                     # tokens, font faces, layout, interactive/responsive rules
 ├─ tests/
-│  └─ foundation_assets.rs         # integration checks on vendored assets and sources
+│  └─ foundation_assets.rs         # integration checks on assets, licenses and sources
 └─ docs/
    ├─ ARCHITECTURE.md              # architecture, dependencies, data flow, decisions
    ├─ PROJECT_STRUCTURE.md         # this file
@@ -70,7 +79,9 @@ caw-and-check/                     # repository root (also the Cargo package roo
       ├─ 0002-workspace-root-app-pure-core.md
       ├─ 0003-vendored-assets-and-piece-set-mapping.md
       ├─ 0004-licensing.md
-      └─ 0005-live-state-and-coach-decoupling.md
+      ├─ 0005-live-state-and-coach-decoupling.md
+      ├─ 0006-shakmaty-rules-and-draws.md
+      └─ 0007-history-review-takeback.md
 ```
 
 Generated and local-only paths (ignored by Git):
@@ -78,7 +89,7 @@ Generated and local-only paths (ignored by Git):
 | Path | Produced by | Notes |
 | --- | --- | --- |
 | `target/` | Cargo | Native and Wasm build artifacts |
-| `dist/` | `trunk build` / `trunk build --release` | Deployable static site |
+| `dist/` | `trunk build` / `trunk build --release` | Deployable static site, including copied `assets/`, `LICENSE` and `THIRD_PARTY_NOTICES.md` |
 | `.trunk/` | Trunk | Optional local Trunk cache/metadata |
 | `.idea/`, `.vscode/`, `*.swp`, OS files | Local tools | Editor/OS artifacts |
 
@@ -88,43 +99,53 @@ Generated and local-only paths (ignored by Git):
 
 The root `Cargo.toml` is both the Cargo workspace definition and the browser
 application package. This keeps Trunk's default entry point (`index.html`) and
-`cargo build --target wasm32-unknown-unknown` at the repository root.
+`cargo build --target wasm32-unknown-unknown` at the repository root. The root
+package does not depend on `shakmaty`.
 
 | File | Responsibility |
 | --- | --- |
 | `src/main.rs` | Installs `console_error_panic_hook` and calls `caw_and_check::mount()`. Compiled as the `caw-and-check` binary. |
-| `src/lib.rs` | Exposes `board`, `components`, `App` and `mount()`. `mount()` calls `leptos::mount::mount_to_body(App)` only on `wasm32`; native builds get a no-op so tests compile. |
-| `src/board.rs` | `BoardPreview`: builds 64 square elements from `starting_position()`, requests piece SVGs via `Piece::asset_path`, adds rank/file coordinates and renders the board as one labelled image region. |
+| `src/lib.rs` | Exposes `board`, `components`, `play`, `App` and `mount()`. `mount()` calls `leptos::mount::mount_to_body(App)` only on `wasm32`; native builds get a no-op so tests compile. |
+| `src/play.rs` | `PlayState`: separate signals for the live `Game`, `ReviewCursor`, selection, promotion prompt, pending confirmation and About dialog; handles clicks, promotions, review navigation, draw claims, takeback/new-game confirmations and display helpers plus native unit tests. |
+| `src/board.rs` | `ChessBoard`: accessible grid of 64 square buttons with arrow-key focus navigation, ARIA labels/states and legal-target/capture/check/last-move styling; `PromotionPicker` renders Q/R/B/N choices and cancel. Piece images come from `Piece::asset_path`. |
 | `src/components/mod.rs` | Declares the component submodules. |
-| `src/components/app.rs` | `App`: composes skip link, top bar, stage header, player strips, board, coach dock, side panel, footer and mobile navigation. |
-| `src/components/top_bar.rs` | `TopBar` (brand, desktop nav, preview stat chips) and `MobileNav` (fixed bottom nav for ≤960 px). Learn/Review are disabled; Play is current. |
-| `src/components/side_panel.rs` | `SidePanel`: renders the provided `Untitled.png`, intro caption, empty Moves panel and disabled replay controls. |
-| `src/components/coach_dock.rs` | `CoachDock`: static Rook portrait, name, role label, quote and preview note. |
-| `src/components/icons.rs` | `Icon`: inline decorative SVG glyphs for navigation, stats and controls. |
-| `styles/main.css` | `@font-face` declarations, CSS custom properties, layout, components and breakpoints at 1200, 1080, 960, 720, 560 and 440 px, plus reduced-motion rules. |
-| `index.html` | Trunk entry document: metadata, favicon link, CSS link declared with `data-trunk`, asset directory copy directive and `<noscript>` fallback. |
+| `src/components/app.rs` | `App`: provides `PlayState` context and composes skip link, top bar, stage header, player strips, board, game controls, coach dock, side panel, footer, mobile navigation and dialogs. |
+| `src/components/top_bar.rs` | `TopBar` (brand, desktop nav, local new-game and About & licenses actions) and `MobileNav` (fixed bottom nav for ≤960 px). Learn/Review remain disabled; Play is current. |
+| `src/components/player_strip.rs` | `PlayerStrip`: one local side's name, role, turn/final badge and Sahne knight avatar. |
+| `src/components/game_controls.rs` | `GameControls`: review banner, status banner, unrated-practice badge, claimable-draw buttons, Take back move and New local game actions with explanatory notes. |
+| `src/components/dialogs.rs` | `AboutDialog` (embedded canonical `LICENSE` and `THIRD_PARTY_NOTICES.md`, local file links) and `ConfirmDialog` (takeback/new game), both native `<dialog>` elements. |
+| `src/components/side_panel.rs` | `SidePanel`: provided `Untitled.png`, real move list grouped in rows, first/previous/next/latest review navigation and read-only FEN `<textarea>`. |
+| `src/components/coach_dock.rs` | `CoachDock`: static Rook portrait, name, role, quote and scope note; no dialogue engine. |
+| `src/components/icons.rs` | `Icon`: inline decorative SVG glyphs for navigation and controls (including first/previous/next/last). |
+| `styles/main.css` | `@font-face` declarations, CSS custom properties, layout, interactive board/promotion/move-list/dialog states, responsive rules and reduced-motion handling. |
+| `index.html` | Trunk entry document: metadata, favicon, CSS link, asset `copy-dir`, `copy-file` directives for `LICENSE` and `THIRD_PARTY_NOTICES.md`, and `<noscript>` fallback. |
 
 ### Pure domain crate — `caw-and-check-core`
 
-`crates/chess-core` has no external dependencies. It can be compiled and tested
-with plain `cargo test -p caw-and-check-core`.
+`crates/chess-core` depends only on `shakmaty 0.31.0` and has no Leptos, DOM or
+browser dependencies. It can be compiled and tested with
+`cargo test -p caw-and-check-core`.
 
 | File | Responsibility |
 | --- | --- |
-| `src/lib.rs` | Crate documentation and module declarations (`pieces`, `preview`). |
-| `src/pieces.rs` | `Color`, `PieceKind`, `Piece`, `PieceSet`, `ACTIVE_PIECE_SET`, `all_pieces()`. `Piece::asset_path` turns piece identity plus a set into a local asset path. Includes unit tests for path mapping, local paths and display names. |
-| `src/preview.rs` | `starting_position()` returns the static `[[Option<Piece>; 8]; 8]` array for the preview board (`board[rank][file]`, rank 0 = rank 1, file 0 = a-file). Includes fixture tests. **Not** a rules engine. |
+| `src/lib.rs` | Crate documentation and module declarations (`pieces`, `position`, `game`, `review`). |
+| `src/pieces.rs` | `Color`, `PieceKind`, `Piece`, `PieceSet`, `ACTIVE_PIECE_SET`, `PROMOTION_CHOICES`, `all_pieces()`. `Piece::asset_path` turns piece identity plus a set into a local asset path. Includes unit tests for path mapping and display names. |
+| `src/position.rs` | `Square`, `Move`, `Position`, `PositionStatus`, `PositionError`, `MoveError`. Wraps Shakmaty for legal moves, captures/castling/en passant/promotion, FEN/SAN, check/checkmate/stalemate/insufficient material, and exposes FIDE-aware `Eq`/`Hash` for repetition. Unit tests cover square parsing and position equality. |
+| `src/game.rs` | `Game`, `GameStatus`, `MoveRecord`, `GameError`, `DrawReason`, `DrawClaim`, `DrawClaimError`. Owns the live position, immutable snapshots, repetition counts, automatic/claimable draws, takeback and the unrated-practice flag. |
+| `src/review.rs` | `ReviewCursor`: a clamped read-only ply selector that reads game snapshots and status without mutating live state. |
+| `tests/rules.rs` | Integration tests: standard perft counts, castling legality/rights, en passant legality/expiry, promotion choices and capture notation, check/checkmate/stalemate, insufficient material, SAN disambiguation and FEN round-tripping. |
+| `tests/history.rs` | Integration tests: FIDE repetition equality/hashing, SAN/snapshot records, review cursor clamping/isolation, takeback from ongoing/checkmate/draw positions, stale move rejection, threefold/fivefold and 50/75-move rules, checkmate precedence over 75-move draw, insufficient-material FEN start and promotion history. |
 
 ### Assets, styles and tests
 
 | Path | Responsibility |
 | --- | --- |
-| `assets/pieces/sahne/` | 12 vendored Sahne SVGs + upstream `LICENSE` (MIT-0) + `README.md` provenance notes. Referenced through `Piece::asset_path`. |
+| `assets/pieces/sahne/` | 12 vendored Sahne SVGs + upstream `LICENSE` (MIT-0) + `README.md` provenance notes. Referenced through `Piece::asset_path` for board, promotion picker and player avatars. |
 | `assets/fonts/` | Self-hosted Fredoka and Nunito variable fonts with their `OFL.txt` license texts; loaded by `@font-face` in `styles/main.css`. |
-| `assets/coach/rook-crow.svg` | Original Rook character illustration used in the brand mark, player strip and coach dock. |
+| `assets/coach/rook-crow.svg` | Original Rook character illustration used in the brand mark and coach dock. |
 | `assets/brand/favicon.svg` | Original brand favicon referenced by `index.html`. |
 | `assets/Untitled.png` | User-supplied analysis-panel image, copied unchanged. |
-| `tests/foundation_assets.rs` | Integration tests: all 12 Sahne SVGs exist with original viewBox and no remote references; MIT-0 license retained; `Untitled.png` signature and 517 × 609 dimensions; shell assets exist; runtime sources contain no remote URLs. |
+| `tests/foundation_assets.rs` | Integration tests: all 12 Sahne SVGs exist with original viewBox and no remote references; MIT-0 license retained; `Untitled.png` signature and 517 × 609 dimensions; shell/license assets exist; `LICENSE` and `THIRD_PARTY_NOTICES.md` are copied by Trunk and embedded in the About dialog; runtime sources contain no remote URLs. |
 
 ### Documentation
 
@@ -133,27 +154,29 @@ with plain `cargo test -p caw-and-check-core`.
 | `README.md` | Entry point: goals, current status, stack, prerequisites, installation, local run, tests, production build, docs index, licensing. |
 | `CHANGELOG.md` | Implemented changes by milestone/version. |
 | `CONTRIBUTING.md` | Setup, conventions, testing and documentation requirements, PR workflow and contribution licensing. |
-| `THIRD_PARTY_NOTICES.md` | Third-party assets and dependencies with sources, versions/commits, licenses and attribution requirements. |
-| `docs/ARCHITECTURE.md` | Architecture, boundaries, important dependencies, data flow, design decisions and future contracts. |
+| `THIRD_PARTY_NOTICES.md` | Third-party assets and dependencies with sources, versions/commits, licenses and attribution requirements; Rust inventory generated from `cargo metadata`. |
+| `docs/ARCHITECTURE.md` | Architecture, boundaries, important dependencies, data flow, rules/history semantics, design decisions and future contracts. |
 | `docs/PROJECT_STRUCTURE.md` | This directory/module map. |
 | `docs/ROADMAP.md` | Completed, current, planned and blocked work. |
 | `docs/TESTING.md` | Test categories, exact commands, browser verification checklist and known gaps. |
-| `docs/decisions/` | ADR index and accepted records. |
+| `docs/decisions/` | ADR index and accepted records (0001–0007). |
 
 ## Dependency Direction
 
 ```text
-crates/chess-core (pure Rust; no Leptos, DOM or network)
+crates/chess-core (pure Rust; depends only on shakmaty)
         ▲
-        │ used by
-src/ (Leptos components + board + mount)
+        │ used by (core wrapper types only)
+src/ (Leptos components + PlayState + board + mount)
         ▲
         │ compiled and bundled by
-Trunk ──┴──► dist/ (hashed JS/WASM/CSS + copies of assets/)
+Trunk ──┴──► dist/ (hashed JS/WASM/CSS + copies of assets/, LICENSE, THIRD_PARTY_NOTICES.md)
 ```
 
 - `caw-and-check` depends on `caw-and-check-core`; the core crate must never
   depend on the UI crate, Leptos or browser APIs.
+- `shakmaty` is declared only by `caw-and-check-core`; UI code does not import
+  it and must consume core types.
 - CSS and components reference local assets; no source file in `src/` or
   `styles/` may contain an `http://` or `https://` URL (checked by tests).
 - Documentation links may use absolute URLs to upstream projects, but the
@@ -164,9 +187,9 @@ Trunk ──┴──► dist/ (hashed JS/WASM/CSS + copies of assets/)
 No placeholder folders or crates exist for future work. Depending on milestone
 approval, later changes are expected to add:
 
-- a rules/history layer (planned to use `shakmaty`) and interactive board state;
 - separate engine/bot and coach/dialogue modules or crates;
 - lesson content, progression and optional browser-local persistence;
+- clocks/rated play and possibly fuller dead-position/claim handling;
 - automated browser verification if it becomes maintainable.
 
 Each addition should update this document and, when significant, add an ADR.

@@ -4,10 +4,12 @@ Thanks for helping Caw & Check become a better chess learning game. This guide
 covers the development environment, project conventions, testing expectations
 and contribution workflow.
 
-The project is currently at its **foundation milestone**: a documented visual
-shell with no chess rules or interactive gameplay yet. Please keep proposals
-scoped to the current milestone unless an issue or maintainer discussion says
-otherwise. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+The project is currently at its **Rules & History milestone**: a two-sided
+local practice board with legal moves, draw rules, real move history and
+read-only review. Bots, lessons, coach dialogue, progression and persistence are
+not implemented yet. Please keep proposals scoped to the current milestone
+unless an issue or maintainer discussion says otherwise. See
+[`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Development Setup
 
@@ -59,6 +61,12 @@ file for the application.
 - Keep pure chess/domain logic in `crates/chess-core` with no Leptos, DOM or
   browser dependencies. UI components in `src/` should depend on that crate,
   never the reverse.
+- `shakmaty` is a dependency of `caw-and-check-core` only. Do not expose
+  Shakmaty types to the browser crate or add a direct `shakmaty` dependency to
+  the root package; wrap rules, FEN/SAN and draw behavior in core types.
+- Keep live game state authoritative and separate from the review cursor.
+  Browsing history must never mutate the live game, and takebacks must truncate
+  live history and mark the game as unrated practice.
 - Keep rendering components small and named by responsibility, following the
   existing modules under `src/components/`.
 - Use Rust documentation comments (`///` for items, `//!` for modules) for
@@ -110,17 +118,21 @@ Before opening or merging a pull request, run from the repository root:
 cargo fmt --all -- --check
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
+$env:RUSTDOCFLAGS = "-D warnings"
 cargo doc --workspace --no-deps
 trunk build
+trunk build --release
 ```
 
-- `cargo test --workspace` runs core unit tests and asset integration tests.
-- `cargo clippy` must pass with `-D warnings`; `cargo doc` must succeed.
+- `cargo test --workspace` runs app `PlayState` unit tests, core unit and
+  rules/history integration tests, and asset/license integration tests.
+- `cargo clippy` must pass with `-D warnings`; `cargo doc` must succeed with
+  warnings treated as errors.
 - `cargo fmt --all -- --check` must report no diff.
 - Changes affecting the browser shell must also pass `trunk build --release`
   and the manual browser verification checklist in
   [`docs/TESTING.md`](docs/TESTING.md), including desktop, tablet and mobile
-  widths.
+  widths. Record the exact interactive scenarios verified.
 - Add tests for new pure logic and regression tests for bug fixes. If a change
   cannot be tested automatically yet, state the manual verification performed
   in the pull request.
@@ -132,8 +144,9 @@ trunk build
 Documentation is part of every milestone, not a follow-up task. In the same
 change:
 
-- **README.md** — update **Current Status** and any affected setup, commands,
-  structure or licensing text. Never describe planned features as available.
+- **README.md** — update **Current Status**, test counts and any affected setup,
+  commands, structure or licensing text. Never describe planned features as
+  available.
 - **CHANGELOG.md** — add a bullet under `[Unreleased]` for meaningful changes
   (new features, fixes, breaking changes, documentation milestones).
 - **docs/ARCHITECTURE.md** and **docs/PROJECT_STRUCTURE.md** — update when
