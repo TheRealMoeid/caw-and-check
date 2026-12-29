@@ -1,12 +1,15 @@
-//! Brand header, desktop navigation, preview stats and mobile bottom nav.
+//! Brand header, desktop navigation, local-play actions and mobile bottom nav.
 
 use leptos::prelude::*;
 
 use super::icons::Icon;
+use crate::play::PlayState;
 
-/// Renders the brand header, desktop navigation and placeholder player stats.
+/// Renders the brand header, desktop navigation and local-practice actions.
 #[component]
 pub fn TopBar() -> impl IntoView {
+    let state = expect_context::<PlayState>();
+
     view! {
         <header class="topbar">
             <div class="topbar__inner">
@@ -50,41 +53,32 @@ pub fn TopBar() -> impl IntoView {
                         type="button"
                         class="nav-item"
                         disabled=true
-                        title="Review arrives in a later milestone"
+                        title="Review desk arrives in a later milestone"
                     >
                         <Icon name="review" />
                         <span>"Review"</span>
                     </button>
                 </nav>
 
-                <div class="topbar__stats" aria-label="Example player summary">
-                    <div class="stat-chip stat-chip--streak" title="Daily streak (preview)">
-                        <span class="stat-chip__icon">
-                            <Icon name="flame" />
-                        </span>
-                        <span class="stat-chip__copy">
-                            <span class="stat-chip__value">"0"</span>
-                            <span class="stat-chip__label">"day streak"</span>
-                        </span>
-                    </div>
-                    <div class="stat-chip stat-chip--xp" title="Experience points (preview)">
-                        <span class="stat-chip__icon">
-                            <Icon name="bolt" />
-                        </span>
-                        <span class="stat-chip__copy">
-                            <span class="stat-chip__value">"0"</span>
-                            <span class="stat-chip__label">"XP"</span>
-                        </span>
-                    </div>
-                    <div class="stat-chip stat-chip--rating" title="Player rating (preview)">
-                        <span class="stat-chip__icon">
-                            <Icon name="medal" />
-                        </span>
-                        <span class="stat-chip__copy">
-                            <span class="stat-chip__value">"Unrated"</span>
-                            <span class="stat-chip__label">"coach rating"</span>
-                        </span>
-                    </div>
+                <div class="topbar__actions" aria-label="Local practice actions">
+                    <button
+                        type="button"
+                        class="button button--ghost button--small topbar-action topbar-action--new"
+                        disabled=move || !state.can_new_game()
+                        title="Start a new local game"
+                        on:click=move |_| state.request_new_game()
+                    >
+                        "New game"
+                    </button>
+                    <button
+                        type="button"
+                        class="button button--ghost button--small topbar-action"
+                        aria-label="About Caw & Check and licenses"
+                        on:click=move |_| state.open_about()
+                    >
+                        <span>"About"</span>
+                        <span class="topbar-action__extra">" & licenses"</span>
+                    </button>
                 </div>
             </div>
         </header>
@@ -117,7 +111,7 @@ pub fn MobileNav() -> impl IntoView {
                 type="button"
                 class="mobile-nav__item"
                 disabled=true
-                title="Review arrives in a later milestone"
+                title="Review desk arrives in a later milestone"
             >
                 <Icon name="review" />
                 <span>"Review"</span>

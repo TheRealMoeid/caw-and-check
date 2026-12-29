@@ -1,15 +1,19 @@
 //! Pure-Rust domain layer for Caw & Check.
 //!
 //! This crate has no Leptos, DOM or WebAssembly dependencies, so its logic can
-//! be compiled and tested natively. The foundation milestone defines:
+//! be compiled and tested natively. It owns:
 //!
 //! - piece identity and piece-set asset mapping in [`pieces`];
-//! - a static starting-position fixture in [`preview`].
+//! - legal standard-chess positions, moves and notation in [`position`],
+//!   backed internally by Shakmaty;
+//! - live games, recorded history and draw handling in [`game`];
+//! - read-only history navigation in [`review`].
 //!
-//! Rules, move generation, game history, bot profiles and lesson logic are
-//! deliberately not implemented yet.
+//! Bot profiles, engine search, lessons and coach dialogue are not implemented.
 
 #![warn(missing_docs)]
 
+pub mod game;
 pub mod pieces;
-pub mod preview;
+pub mod position;
+pub mod review;

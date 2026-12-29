@@ -87,6 +87,8 @@ fn shell_assets_exist() {
         "assets/fonts/nunito/OFL.txt",
         "styles/main.css",
         "index.html",
+        "LICENSE",
+        "THIRD_PARTY_NOTICES.md",
     ] {
         let path = project_root().join(relative);
         assert!(path.is_file(), "{relative} should exist");
@@ -95,6 +97,29 @@ fn shell_assets_exist() {
             "{relative} should not be empty"
         );
     }
+}
+
+#[test]
+fn license_and_notices_are_copied_and_embedded() {
+    let index = fs::read_to_string(project_root().join("index.html")).unwrap();
+    assert!(
+        index.contains("data-trunk rel=\"copy-file\" href=\"LICENSE\""),
+        "Trunk should copy LICENSE into dist/"
+    );
+    assert!(
+        index.contains("data-trunk rel=\"copy-file\" href=\"THIRD_PARTY_NOTICES.md\""),
+        "Trunk should copy THIRD_PARTY_NOTICES.md into dist/"
+    );
+
+    let dialogs = fs::read_to_string(project_root().join("src/components/dialogs.rs")).unwrap();
+    assert!(
+        dialogs.contains("include_str!(\"../../LICENSE\")"),
+        "the About dialog should embed the canonical LICENSE file"
+    );
+    assert!(
+        dialogs.contains("include_str!(\"../../THIRD_PARTY_NOTICES.md\")"),
+        "the About dialog should embed the canonical third-party notices"
+    );
 }
 
 #[test]

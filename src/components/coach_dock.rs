@@ -1,5 +1,5 @@
-//! The coach's speech card under the board. This is a static character
-//! introduction for the shell; dialogue events arrive in a later milestone.
+//! Rook's static character card under the board. This milestone has no coach
+//! dialogue engine; the card is honest about what is present.
 
 use leptos::prelude::*;
 
@@ -21,13 +21,13 @@ pub fn CoachDock() -> impl IntoView {
             <div class="coach-dock__bubble">
                 <p class="coach-dock__nameline">
                     <span class="coach-dock__name">"Rook"</span>
-                    <span class="coach-dock__role">"your coach · one bird, every level"</span>
+                    <span class="coach-dock__role">"your coach · waiting in the wings"</span>
                 </p>
                 <p class="coach-dock__quote">
-                    "“Ah, a fresh board. Go on, then — I’ll try not to ruffle your feathers before move one.”"
+                    "“Fresh board, real rules. Play both sides if you like — I’ll keep my beak shut until the lesson bell rings.”"
                 </p>
                 <p class="coach-dock__meta">
-                    "Shell preview: interactive lessons, real games and Rook’s full vocabulary arrive next."
+                    "Rules & History milestone: local two-sided play and read-only review. Coach dialogue, lessons and bots arrive later."
                 </p>
             </div>
         </section>

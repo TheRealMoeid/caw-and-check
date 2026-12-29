@@ -5,8 +5,8 @@
 //! here and a matching folder under `assets/pieces/`; board rendering does
 //! not need to know individual filenames.
 //!
-//! These types describe *what a piece is* for display and, later, domain
-//! bookkeeping. They do not generate or validate chess moves.
+//! These types are shared by the rules model and the UI. They describe what a
+//! piece is; legal move generation lives in [`crate::position`].
 
 use std::fmt;
 
@@ -39,6 +39,14 @@ impl Color {
         match self {
             Self::White => "White",
             Self::Black => "Black",
+        }
+    }
+
+    /// The opposing side.
+    pub const fn opposite(self) -> Self {
+        match self {
+            Self::White => Self::Black,
+            Self::Black => Self::White,
         }
     }
 }
@@ -96,7 +104,17 @@ impl PieceKind {
     }
 }
 
-/// A colored piece. This is identity only, not a rules-engine type.
+/// Legal pawn-promotion choices, in picker display order.
+///
+/// Kings and pawns are never promotion choices.
+pub const PROMOTION_CHOICES: [PieceKind; 4] = [
+    PieceKind::Queen,
+    PieceKind::Rook,
+    PieceKind::Bishop,
+    PieceKind::Knight,
+];
+
+/// A colored piece. This is identity shared by the rules model and display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Piece {
     color: Color,
