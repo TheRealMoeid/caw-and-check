@@ -52,7 +52,7 @@ caw-and-check/                     # repository root (also the Cargo package roo
 ├─ src/                            # caw-and-check Leptos application crate
 │  ├─ main.rs                      # binary entry: panic hook + mount()
 │  ├─ lib.rs                       # library entry, wasm32-only mount(), module exports
-│  ├─ board.rs                     # ChessBoard grid + PromotionPicker
+│  ├─ board.rs                     # ChessBoard roving-tabindex grid + promotion <dialog> + unit tests
 │  ├─ play.rs                      # PlayState controller, move-list/status helpers, unit tests
 │  └─ components/
 │     ├─ mod.rs                    # component module declarations
@@ -106,18 +106,18 @@ package does not depend on `shakmaty`.
 | --- | --- |
 | `src/main.rs` | Installs `console_error_panic_hook` and calls `caw_and_check::mount()`. Compiled as the `caw-and-check` binary. |
 | `src/lib.rs` | Exposes `board`, `components`, `play`, `App` and `mount()`. `mount()` calls `leptos::mount::mount_to_body(App)` only on `wasm32`; native builds get a no-op so tests compile. |
-| `src/play.rs` | `PlayState`: separate signals for the live `Game`, `ReviewCursor`, selection, promotion prompt, pending confirmation and About dialog; handles clicks, promotions, review navigation, draw claims, takeback/new-game confirmations and display helpers plus native unit tests. |
-| `src/board.rs` | `ChessBoard`: accessible grid of 64 square buttons with arrow-key focus navigation, ARIA labels/states and legal-target/capture/check/last-move styling; `PromotionPicker` renders Q/R/B/N choices and cancel. Piece images come from `Piece::asset_path`. |
+| `src/play.rs` | `PlayState`: separate signals for the live `Game`, `ReviewCursor`, selection, active board square, promotion prompt, pending confirmation and About dialog; handles clicks, promotions, review navigation, draw claims, takeback/new-game confirmations and display helpers (including check/checkmate king square) plus native unit tests. |
+| `src/board.rs` | `ChessBoard`: accessible grid of 64 square buttons with single-Tab-stop roving `tabindex`, arrow-key focus/active-square movement, Enter/Space activation, ARIA labels/states and legal-target/capture/check/last-move styling; `PromotionPicker` is a native focus-managed `<dialog>` with labelled Q/R/B/N choices, Cancel and destination focus restoration. Piece images come from `Piece::asset_path`; includes arrow-neighbor and roving-tabindex unit tests. |
 | `src/components/mod.rs` | Declares the component submodules. |
 | `src/components/app.rs` | `App`: provides `PlayState` context and composes skip link, top bar, stage header, player strips, board, game controls, coach dock, side panel, footer, mobile navigation and dialogs. |
 | `src/components/top_bar.rs` | `TopBar` (brand, desktop nav, local new-game and About & licenses actions) and `MobileNav` (fixed bottom nav for ≤960 px). Learn/Review remain disabled; Play is current. |
 | `src/components/player_strip.rs` | `PlayerStrip`: one local side's name, role, turn/final badge and Sahne knight avatar. |
 | `src/components/game_controls.rs` | `GameControls`: review banner, status banner, unrated-practice badge, claimable-draw buttons, Take back move and New local game actions with explanatory notes. |
-| `src/components/dialogs.rs` | `AboutDialog` (embedded canonical `LICENSE` and `THIRD_PARTY_NOTICES.md`, local file links) and `ConfirmDialog` (takeback/new game), both native `<dialog>` elements. |
+| `src/components/dialogs.rs` | `AboutDialog` (embedded canonical `LICENSE` and `THIRD_PARTY_NOTICES.md`, local file links) and `ConfirmDialog` (takeback/new game), both native `<dialog>` elements; the promotion `<dialog>` lives in `board.rs`. |
 | `src/components/side_panel.rs` | `SidePanel`: provided `Untitled.png`, real move list grouped in rows, first/previous/next/latest review navigation and read-only FEN `<textarea>`. |
 | `src/components/coach_dock.rs` | `CoachDock`: static Rook portrait, name, role, quote and scope note; no dialogue engine. |
 | `src/components/icons.rs` | `Icon`: inline decorative SVG glyphs for navigation and controls (including first/previous/next/last). |
-| `styles/main.css` | `@font-face` declarations, CSS custom properties, layout, interactive board/promotion/move-list/dialog states, responsive rules and reduced-motion handling. |
+| `styles/main.css` | `@font-face` declarations, CSS custom properties, layout, interactive board/promotion-dialog/move-list/dialog states, responsive rules and reduced-motion handling. |
 | `index.html` | Trunk entry document: metadata, favicon, CSS link, asset `copy-dir`, `copy-file` directives for `LICENSE` and `THIRD_PARTY_NOTICES.md`, and `<noscript>` fallback. |
 
 ### Pure domain crate — `caw-and-check-core`
@@ -140,7 +140,7 @@ browser dependencies. It can be compiled and tested with
 
 | Path | Responsibility |
 | --- | --- |
-| `assets/pieces/sahne/` | 12 vendored Sahne SVGs + upstream `LICENSE` (MIT-0) + `README.md` provenance notes. Referenced through `Piece::asset_path` for board, promotion picker and player avatars. |
+| `assets/pieces/sahne/` | 12 vendored Sahne SVGs + upstream `LICENSE` (MIT-0) + `README.md` provenance notes. Referenced through `Piece::asset_path` for board, promotion dialog and player avatars. |
 | `assets/fonts/` | Self-hosted Fredoka and Nunito variable fonts with their `OFL.txt` license texts; loaded by `@font-face` in `styles/main.css`. |
 | `assets/coach/rook-crow.svg` | Original Rook character illustration used in the brand mark and coach dock. |
 | `assets/brand/favicon.svg` | Original brand favicon referenced by `index.html`. |

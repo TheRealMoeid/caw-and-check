@@ -11,7 +11,7 @@ or verification procedures change.
 | Core unit tests (6) | Piece-set path mapping is unique for all 12 pieces, paths are local `.svg` paths, display names are readable; algebraic square parsing/rejection; position equality ignores move counters and distinguishes legally capturable en passant rights | `crates/chess-core/src/pieces.rs`, `crates/chess-core/src/position.rs` |
 | Core rules integration tests (12) | Standard perft counts; kingside/queenside castling and all castling legality/rights cases; en passant capture, expiry and pinned en passant; promotion choices and capture notation; check/checkmate/stalemate; insufficient-material cases; SAN disambiguation/captures; FEN round-trip and en passant notation | `crates/chess-core/tests/rules.rs` |
 | Core history/draw integration tests (13) | FIDE repetition equality/hashing for counters/en passant/castling; SAN/snapshot records; clamped read-only review cursor; takeback truncation and unrated flag; takeback from checkmate; stale move rejection; threefold claim and count restoration after takeback; fivefold automatic draw; 50-move claim and 75-move automatic draw; checkmate precedence over 75-move draw; insufficient-material FEN start; rejected claims; promotion history | `crates/chess-core/tests/history.rs` |
-| App controller unit tests (5) | Selection/legal targets and live move updates; review navigation read-only isolation; explicit promotion choice; takeback confirmation/unrated marking; status text for ongoing/checkmate/draw | `src/play.rs` |
+| App unit tests (10) | `PlayState` (8): selection/legal targets and live move updates; review navigation read-only isolation; active-square tracking across moves/review/takeback/reset; explicit promotion choice; cancellation restores destination without playing the move; check/checkmate king-square highlighting; takeback confirmation/unrated marking; status text for ongoing/checkmate/draw. Board helpers (2): arrow-key movement/clamping at board edges; roving tabindex exposes exactly one tabbable square | `src/play.rs`, `src/board.rs` |
 | Asset/license integration tests (6) | All 12 Sahne SVGs exist with original `viewBox="0 0 100 100"` and no remote references; MIT-0 license is preserved; `Untitled.png` is a real PNG with 517 × 609 dimensions; shell/license assets exist and are non-empty; `LICENSE` and `THIRD_PARTY_NOTICES.md` are copied by Trunk and embedded in the About dialog; runtime sources (`src/`, `styles/`) contain no `http://` or `https://` URLs | `tests/foundation_assets.rs` |
 | Format check | Rust code matches `rustfmt` | `cargo fmt --all -- --check` |
 | Lint check | Workspace has no warnings under Clippy across all targets | `cargo clippy --workspace --all-targets -- -D warnings` |
@@ -75,15 +75,15 @@ cargo doc --workspace --no-deps --open
 `trunk build --release` optimizes the Wasm bundle and writes the deployable
 site to `dist/`. Neither `target/` nor `dist/` is committed.
 
-## Current Results (Rules & History Milestone)
+## Current Results (Rules & History Milestone — Accessibility Follow-up)
 
-Recorded on 2026-12-29 on Windows with Rust 1.100.1, Cargo 1.100.1 and Trunk
+Recorded on 2026-12-30 on Windows with Rust 1.100.1, Cargo 1.100.1 and Trunk
 0.22.3:
 
 | Command | Result |
 | --- | --- |
 | `cargo fmt --all -- --check` | Passed with no diff |
-| `cargo test --workspace` | **42 passed, 0 failed** — 5 app `PlayState` unit tests, 6 asset/license integration tests, 6 core unit tests, 12 rules integration tests, 13 history/draw integration tests, 0 doc tests |
+| `cargo test --workspace` | **47 passed, 0 failed** — 10 app unit tests (8 `PlayState`, 2 board keyboard/roving helpers), 6 asset/license integration tests, 6 core unit tests, 12 rules integration tests, 13 history/draw integration tests, 0 doc tests |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Passed, no warnings |
 | `$env:RUSTDOCFLAGS = "-D warnings"; cargo doc --workspace --no-deps` | Passed, no warnings |
 | `trunk build` | Succeeded; wrote debug bundle to `dist/` with copied `LICENSE` and `THIRD_PARTY_NOTICES.md` |
@@ -92,42 +92,69 @@ Recorded on 2026-12-29 on Windows with Rust 1.100.1, Cargo 1.100.1 and Trunk
 Browser verification was run against a local static server serving `dist/` in
 a Playwright-controlled Chromium browser at four viewports: desktop
 **1440 × 1100**, tablet **820 × 1100**, mobile **390 × 844** and minimum-width
-**320 × 844**. All interactive scenarios below passed and the 320 px full-page
-capture measured exactly 320 px wide (no horizontal overflow). The only console
-warning was Trunk's benign `integrity` preload notice described below.
+**320 × 844**. All interactive scenarios below passed at the 1440 px baseline,
+with keyboard focus order, promotion Escape cancellation/focus restoration and
+post-cancel playability repeated at all four viewports. Full-page captures
+measured exactly 1440, 820, 390 and 320 px wide (no horizontal overflow); the
+390 and 320 px promotion modals fit inside their viewports (352 px and 282 px
+wide respectively). Console output had 0 errors and only Trunk's benign
+`integrity` preload warnings described below; all 20 sampled network requests
+were same-origin.
 
 ### Verified interactive scenarios
 
-- **Initial board:** 64 `gridcell` buttons in 8 rows, 32 pieces with correct
-  accessible names (Black at top, White at bottom), read-only FEN matching the
-  standard starting position, `0 moves`, no claim bar, New game and Take back
-  disabled on a fresh board.
+- **Initial board:** 64 `gridcell` buttons in 8 rows with only the active `a8`
+  square in the page Tab order (`tabindex=0`; all other squares `-1`), 32
+  pieces with correct accessible names (Black at top, White at bottom),
+  read-only FEN matching the standard starting position, `0 moves`, no claim
+  bar, New game and Take back disabled on a fresh board.
+- **Keyboard focus order:** at 1440 px, Tab moves from the skip link to Play,
+  About & licenses and then directly to active square `a8`; at 820/390/320 px
+  the order is skip link, About & licenses, then `a8`. ArrowRight moves focus
+  and the active tab stop to `b8`; Tab exits the board to the next control
+  (FEN textarea on a fresh board) without visiting another square, and
+  Shift+Tab returns directly to `b8`. With a game in progress, Tab exits to
+  `Take back move` and Shift+Tab returns to the same active square.
 - **Move by click:** selecting e2 highlights e4 (and e3) as legal targets;
   moving to e4 updates the board, adds `1. e4` to the move list, updates FEN to
   `rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1`, and shows
-  `Black to move`.
-- **Move by keyboard:** Tab/click focuses a square; Arrow keys move focus
-  between squares; Enter selects e2 (label includes `selected`), ArrowUp twice
-  focuses e4 (label includes `legal move`), Enter plays e4.
-- **Promotion:** a pawn capture reaching a8 opens the Q/R/B/N picker (queen
-  autofocused); Cancel closes the picker and leaves the pawn unmoved; repeating
-  the move and choosing knight records `bxa8=N`, places a White knight on a8
-  and disables the picker.
-- **Review navigation:** clicking `Move 3, White: dxc6`, Next and Latest moves
-  the board between historical snapshots and live; review banner and
-  `Reviewing move N of 9 · read-only` status appear; historical squares show
-  `read-only review` and ignore activation; attachment/live game is unchanged;
-  Return to live restores interactivity.
+  `Black to move`; active focus becomes e4 and remains the board's single Tab
+  stop.
+- **Move by keyboard:** clicking e2 selects it; ArrowUp twice moves focus and
+  the active tab stop to e4 (label includes `legal move`); Enter plays e4 and
+  focus stays on the e4 destination. On Black's reply, clicking e7 and using
+  ArrowDown twice then Space also selects and plays e5, leaving focus on e5.
+- **Promotion modal:** the pawn-capture sequence reaching a8 opens a native
+  `<dialog>` named `Choose a promotion` with the description `White pawn
+  reaches a8. Pick a piece to finish the move.` and Q/R/B/N/Cancel buttons
+  reusing Sahne piece SVGs. Queen receives focus on open (via mouse or
+  keyboard); Tab/Shift+Tab cycle within Queen, Rook, Bishop, Knight and Cancel
+  without reaching the inert page behind it. Escape closes the dialog, leaves
+  the pawn unmoved (FEN unchanged), clears selection, restores focus to `a8`
+  and leaves the board playable (b2-b4 then succeeds). Reopening with the mouse
+  and clicking Cancel behaves the same. Reopening by keyboard and choosing
+  Knight records `bxa8=N`, places a White knight on a8, returns focus to `a8`
+  and leaves the board playable (Black then plays a7-a6).
+- **Checkmate highlighting:** playing Fool's mate (`1. f3 e5 2. g4 Qh4#`) shows
+  `Checkmate — Black wins` and `Game over`, disables board moves, and highlights
+  e1 with the accessible label `e1, White king, king in check`.
+- **Review navigation:** clicking `Previous move` during a game moves the board
+  to the historical position and shows the read-only review banner; returning
+  to the board with Shift+Tab lands on the preserved active square (e5, shown
+  as `read-only review`), proving review navigation does not reset the active
+  tab stop. Return to live restores interactivity and Nf3 plays.
 - **Takeback:** opening Take back shows a native confirmation with the SAN of
   the last move; Cancel or Escape leaves the game unchanged; confirming removes
   the move, truncates history, adds the `Unrated practice` badge in the header,
-  status and explanatory note, and restores the prior side to move.
+  status and explanatory note, restores the prior side to move and preserves
+  the active board square.
 - **Takeback after a claimed draw:** after a threefold draw claim, takeback
   removes the last move, clears `Game over`, restores an ongoing position (7
   moves, Black to move) and keeps the unrated-practice badge.
 - **New local game:** confirmation explains the reset cannot be undone;
-  confirming clears the board, move list, unrated badge and dialog, and returns
-  to the starting FEN; the New game action disables again at a clean start.
+  confirming clears the board, move list, unrated badge and dialog, returns to
+  the starting FEN and resets the active board square/tab stop to `a8`; the New
+  game action disables again at a clean start.
 - **Draw claim:** playing the four-ply knight cycle `Nf3 Nf6 Ng1 Ng8` twice
   (8 plies) brings the starting position up for the third time and offers
   `Claim draw · threefold repetition`; claiming shows
@@ -140,7 +167,8 @@ warning was Trunk's benign `integrity` preload notice described below.
   column; tablet hides primary nav, shows fixed mobile bottom nav, moves the
   side column below the board stage with its panels in two columns and the FEN
   full-width; mobile and 320 px show a single column with no horizontal
-  overflow and content clearing the fixed bottom nav.
+  overflow and content clearing the fixed bottom nav. The promotion dialog also
+  fits within the 390 px and 320 px viewports.
 
 ## Manual Browser Verification Checklist
 
@@ -162,10 +190,14 @@ Open <http://127.0.0.1:8080> in a browser with developer tools available.
 - [ ] **Board:** exactly 64 square buttons in 8 `role="row"` rows and 32 pieces
       in the starting position (Black at top, White at bottom, queens on
       d1/d8); each square has an accessible label with square and piece/state.
+      Only one square has `tabindex="0"` (initially a8), all others have
+      `tabindex="-1"`; arrow keys move focus and update the active tab stop,
+      Enter and Space activate the focused square, Tab leaves the board to the
+      next control and Shift+Tab returns to the active square.
 - [ ] **Piece assets:** the network panel shows local files under
       `assets/pieces/sahne/` (`wb`, `wk`, `wn`, `wp`, `wq`, `wr`, `bb`, `bk`,
       `bn`, `bp`, `bq`, `br` as `.svg`); no piece image is broken. Player strip
-      avatars reuse the knight SVG and the promotion picker reuses pieces.
+      avatars reuse the knight SVG and the promotion dialog reuses pieces.
 - [ ] **Analysis image:** `assets/Untitled.png` loads at natural size
       517 × 609 and is rendered with matching aspect ratio; no cropping or
       fixed-height container distorts it.
@@ -174,10 +206,16 @@ Open <http://127.0.0.1:8080> in a browser with developer tools available.
 - [ ] **Legal moves:** click and keyboard selection highlight legal targets;
       captures, castling, en passant and Q/R/B/N promotions apply correctly and
       update SAN, move list, FEN and status.
+- [ ] **Promotion dialog:** promotion opens a native `<dialog>` with an
+      accessible name and description, focuses Queen in a modal focus cycle,
+      keeps Tab/Shift+Tab inside its Q/R/B/N and Cancel buttons, cancels with
+      Escape or Cancel without playing the move, restores focus to the
+      destination square and completes the move with the chosen piece while
+      returning focus to the board.
 - [ ] **Check/mate/stalemate:** check shows an in-check status and king
       highlight; checkmate/stalemate end the game, disable board moves and show
       the appropriate result (use a known short mate such as `1. f3 e5 2. g4
-      Qh4#`).
+      Qh4#`); the checkmated king is also highlighted and labelled in check.
 - [ ] **Draw rules:** threefold repetition and 50-move positions offer claim
       buttons at the live position; claiming ends the game with the reason;
       fivefold repetition, insufficient material and the 75-move rule end the
@@ -186,8 +224,9 @@ Open <http://127.0.0.1:8080> in a browser with developer tools available.
 - [ ] **History/review:** move rows show SAN; first/previous/next/latest and
       row clicks browse snapshots; review banner appears; squares remain
       keyboard-focusable with read-only labels but cannot be activated or
-      changed; live state is preserved on Return to live; FEN shows the
-      displayed position.
+      changed; the active board square is preserved across review navigation;
+      live state is preserved on Return to live; FEN shows the displayed
+      position.
 - [ ] **Takeback/new game:** both actions require confirmation; Cancel/Escape
       does nothing; confirming takeback truncates history, restores the prior
       position/status, clears a claimed draw and adds `Unrated practice`;
@@ -211,10 +250,13 @@ Open <http://127.0.0.1:8080> in a browser with developer tools available.
       column, side panel below the board, no horizontal overflow. At the bottom
       of the page the footer text clears the fixed mobile navigation.
 - [ ] **Accessibility smoke check:** keyboard Tab reveals the skip link and
-      focus rings; board uses role grid/row/gridcell with arrow-key focus
-      navigation; buttons have labels and disabled states; native dialogs
-      receive focus and dismiss with Escape; status/review/claim messages use
-      live regions; icons are hidden from assistive technology.
+      focus rings; board uses role grid/row/gridcell with a single Tab stop,
+      roving `tabindex`, arrow-key focus navigation and Enter/Space activation;
+      buttons have labels and disabled states; native dialogs (About,
+      confirmations and promotion) receive and contain focus and dismiss with
+      Escape, with promotion returning focus to the destination square;
+      status/review/claim messages use live regions; icons are hidden from
+      assistive technology.
 - [ ] **Console health:** no application errors or uncaught exceptions. Trunk
       dev builds may emit one browser warning that the `integrity` attribute on
       preload links is ignored; that warning comes from Trunk's generated

@@ -43,8 +43,10 @@ Implemented, verified and documented on `feat/rules-history`, targeting
 - `shakmaty 0.31.0` in `caw-and-check-core` for legal moves, captures,
   castling, en passant, Q/R/B/N promotions, check/checkmate/stalemate, SAN and
   FEN. The app crate consumes core wrapper types only.
-- Interactive accessible board with legal-move highlighting, keyboard focus
-  navigation, promotion picker and read-only historical views.
+- Interactive accessible board with legal-move highlighting, single-Tab-stop
+  roving `tabindex`, arrow-key focus/active-square movement, Enter/Space
+  activation, focus-managed native `<dialog>` promotion choices and read-only
+  historical views; the checked king is highlighted in check and checkmate.
 - Live game history with immutable snapshot per ply, SAN move list, FEN panel,
   clickable rows and first/previous/next/latest review navigation.
 - Draw handling: automatic stalemate, insufficient material, fivefold
@@ -56,9 +58,12 @@ Implemented, verified and documented on `feat/rules-history`, targeting
   clears a claimed draw and marks the game unrated practice.
 - About & licenses native dialog with embedded/copied canonical `LICENSE` and
   `THIRD_PARTY_NOTICES.md`.
-- Native tests (42 total at verification), strict Rustdoc/Clippy checks,
-  debug/release Trunk builds, browser checks at desktop/tablet/mobile widths
-  and documentation updates including ADR-0006 and ADR-0007.
+- Native tests (47 total at verification, including board roving-tabindex/
+  arrow-key helpers, active-focus tracking, promotion cancellation focus
+  restoration and check/checkmate king highlighting), strict Rustdoc/Clippy
+  checks, debug/release Trunk builds, browser checks at desktop/tablet/mobile
+  widths down to 320 px and documentation updates including ADR-0006 and
+  ADR-0007.
 
 Out of scope for this milestone: bot search, calibration, clocks, lessons,
 dialogue, progression, persistence and accounts.

@@ -78,12 +78,21 @@ pub struct MoveListRow {
     pub black: Option<MoveListEntry>,
 }
 
+/// The single roving-tabindex square focused when a fresh board mounts.
+///
+/// `a8` is the first square in DOM/reading order because Black is rendered at
+/// the top of the board.
+fn initial_active_square() -> Square {
+    Square::from_name("a8").expect("a8 is a valid square")
+}
+
 /// Reactive play state shared by the board, controls and side panel.
 #[derive(Clone, Copy)]
 pub struct PlayState {
     game: RwSignal<Game>,
     cursor: RwSignal<ReviewCursor>,
     selected: RwSignal<Option<Square>>,
+    active_square: RwSignal<Square>,
     promotion: RwSignal<Option<PromotionPrompt>>,
     confirm: RwSignal<Option<ConfirmAction>>,
     about_open: RwSignal<bool>,
@@ -104,6 +113,7 @@ impl PlayState {
             game: RwSignal::new(game),
             cursor: RwSignal::new(cursor),
             selected: RwSignal::new(None),
+            active_square: RwSignal::new(initial_active_square()),
             promotion: RwSignal::new(None),
             confirm: RwSignal::new(None),
             about_open: RwSignal::new(false),
@@ -171,10 +181,16 @@ impl PlayState {
         })
     }
 
-    /// The square of the king in check in the displayed position, if any.
+    /// The square of the checked king in the displayed position, if any.
+    ///
+    /// Both an ongoing check and checkmate highlight the king of the side to
+    /// move, which is the side that is in check or checkmated.
     pub fn displayed_check_square(&self) -> Option<Square> {
         let status = self.displayed_status();
-        if !matches!(status, GameStatus::Ongoing { check: true }) {
+        if !matches!(
+            status,
+            GameStatus::Ongoing { check: true } | GameStatus::Checkmate { .. }
+        ) {
             return None;
         }
         let position = self.displayed_position();
@@ -201,6 +217,16 @@ impl PlayState {
     /// The selected square for the current live selection.
     pub fn selected_square(&self) -> Option<Square> {
         self.selected.get()
+    }
+
+    /// The board square with the roving tab stop and tracked focus.
+    pub fn active_square(&self) -> Square {
+        self.active_square.get()
+    }
+
+    /// Updates the board's roving tab stop and tracked focus square.
+    pub fn set_active_square(&self, square: Square) {
+        self.active_square.set(square);
     }
 
     /// Unique legal destinations and capture flags from the selected square.
@@ -293,6 +319,7 @@ impl PlayState {
 
     /// Handles a click or keyboard activation on a board square.
     pub fn square_clicked(&self, square: Square) {
+        self.active_square.set(square);
         if !self.is_board_interactive() {
             return;
         }
@@ -353,7 +380,13 @@ impl PlayState {
     }
 
     /// Dismisses a pending promotion and clears the selection.
+    ///
+    /// The pending destination becomes the active board square so focus can
+    /// return there without changing the game.
     pub fn cancel_promotion(&self) {
+        if let Some(prompt) = self.promotion.get_untracked() {
+            self.active_square.set(prompt.to());
+        }
         self.promotion.set(None);
         self.selected.set(None);
     }
@@ -439,6 +472,7 @@ impl PlayState {
         self.game.update(|game| *game = Game::new());
         self.cursor.set(ReviewCursor::at(0));
         self.selected.set(None);
+        self.active_square.set(initial_active_square());
         self.promotion.set(None);
         self.confirm.set(None);
     }
@@ -465,6 +499,7 @@ impl PlayState {
         });
         if let Some(Ok(ply)) = outcome {
             self.cursor.set(ReviewCursor::at(ply));
+            self.active_square.set(mv.to());
         }
         self.selected.set(None);
         self.promotion.set(None);
@@ -546,6 +581,39 @@ mod tests {
     }
 
     #[test]
+    fn active_square_tracks_focus_moves_review_and_reset() {
+        with_state(|state| {
+            assert_eq!(state.active_square(), square("a8"));
+
+            state.set_active_square(square("b6"));
+            assert_eq!(state.active_square(), square("b6"));
+
+            state.square_clicked(square("e2"));
+            assert_eq!(state.active_square(), square("e2"));
+
+            state.square_clicked(square("e4"));
+            assert_eq!(state.active_square(), square("e4"));
+
+            state.go_to_previous();
+            assert_eq!(state.active_square(), square("e4"));
+            state.square_clicked(square("d2"));
+            assert_eq!(state.active_square(), square("d2"));
+            assert_eq!(state.selected_square(), None);
+            assert_eq!(state.displayed_ply(), 0);
+
+            state.return_to_live();
+            assert_eq!(state.active_square(), square("d2"));
+
+            state.request_takeback();
+            state.confirm_takeback();
+            assert_eq!(state.active_square(), square("d2"));
+
+            state.confirm_new_game();
+            assert_eq!(state.active_square(), square("a8"));
+        });
+    }
+
+    #[test]
     fn promotion_requires_an_explicit_choice() {
         with_state(|state| {
             state.confirm_new_game();
@@ -555,6 +623,7 @@ mod tests {
             state.cursor.set(ReviewCursor::at(0));
 
             state.square_clicked(square("a7"));
+            assert_eq!(state.active_square(), square("a7"));
             state.square_clicked(square("a8"));
 
             assert_eq!(state.ply_count(), 0);
@@ -562,12 +631,68 @@ mod tests {
                 state.promotion_prompt().map(|prompt| prompt.to()),
                 Some(square("a8"))
             );
+            assert_eq!(state.active_square(), square("a8"));
             assert!(!state.is_board_interactive());
 
             state.choose_promotion(PieceKind::Knight);
             assert_eq!(state.promotion_prompt(), None);
             assert_eq!(state.ply_count(), 1);
+            assert_eq!(state.active_square(), square("a8"));
             assert_eq!(state.last_live_move_san().as_deref(), Some("a8=N"));
+        });
+    }
+
+    #[test]
+    fn cancelling_promotion_restores_destination_without_playing_the_move() {
+        with_state(|state| {
+            let fen = "4k3/P7/8/8/8/8/8/4K3 w - - 0 1";
+            state.game.update(|game| {
+                *game = Game::from_fen(fen).expect("valid test FEN");
+            });
+            state.cursor.set(ReviewCursor::at(0));
+
+            state.square_clicked(square("a7"));
+            state.square_clicked(square("a8"));
+            assert!(state.promotion_prompt().is_some());
+
+            state.set_active_square(square("e4"));
+            state.cancel_promotion();
+
+            assert_eq!(state.promotion_prompt(), None);
+            assert_eq!(state.selected_square(), None);
+            assert_eq!(state.active_square(), square("a8"));
+            assert_eq!(state.ply_count(), 0);
+            assert!(state.is_board_interactive());
+            assert_eq!(state.displayed_fen(), fen);
+        });
+    }
+
+    #[test]
+    fn check_square_highlights_the_king_in_check_and_checkmate() {
+        with_state(|state| {
+            assert_eq!(state.displayed_check_square(), None);
+
+            state.game.update(|game| {
+                *game = Game::from_fen("4k3/8/8/8/8/8/4R3/4K3 b - - 0 1").expect("valid test FEN");
+            });
+            state.cursor.set(ReviewCursor::at(0));
+            assert!(matches!(
+                state.displayed_status(),
+                GameStatus::Ongoing { check: true }
+            ));
+            assert_eq!(state.displayed_check_square(), Some(square("e8")));
+
+            state.game.update(|game| {
+                *game = Game::from_fen("7k/6Q1/5K2/8/8/8/8/8 b - - 0 1").expect("valid test FEN");
+            });
+            state.cursor.set(ReviewCursor::at(0));
+            assert_eq!(
+                state.displayed_status(),
+                GameStatus::Checkmate {
+                    winner: Color::White
+                }
+            );
+            assert_eq!(state.displayed_check_square(), Some(square("h8")));
         });
     }
 

@@ -15,9 +15,17 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
   legal standard-chess moves, captures, castling, en passant, Q/R/B/N
   promotions, check/checkmate/stalemate, SAN and FEN. The app crate consumes
   only core types and never depends on Shakmaty directly.
-- Accessible interactive board rendered as a labelled grid with arrow-key
-  focus navigation, selected/legal-target/capture/last-move/check states, a
-  promotion picker, and read-only historical positions.
+- Accessible interactive board rendered as a labelled grid with a single-Tab-stop
+  roving `tabindex`: arrow keys move focus and update the active square,
+  Enter/Space activate the focused square, and active focus stays consistent
+  across moves, review navigation, promotion handling and new-game resets.
+  Squares expose selected/legal-target/capture/last-move/check states, with the
+  checked king highlighted for both ongoing check and checkmate, and historical
+  positions remain read-only. Pawn promotion uses a focus-managed native
+  `<dialog>` with an accessible name and description, Q/R/B/N choices (reusing
+  Sahne SVGs through `Piece::asset_path`), focus containment, Escape/Cancel
+  cancellation without playing the move, and focus restoration to the board
+  destination.
 - Live game history with one immutable snapshot per ply, SAN move list,
   first/previous/next/latest navigation, clickable move-list entries and a
   read-only FEN panel. The review cursor is separate from live state.
@@ -29,12 +37,12 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - Explicit takeback and new-game confirmations. Takeback truncates live
   history, clears any claimed draw and marks the game `unrated_practice`; new
   game resets the board, history and flag.
-- Accessible native `<dialog>` About & licenses and confirmation dialogs; the
-  canonical `LICENSE` and `THIRD_PARTY_NOTICES.md` are embedded and copied to
-  `dist/`.
+- Accessible native `<dialog>` About & licenses, confirmation and promotion
+  dialogs; the canonical `LICENSE` and `THIRD_PARTY_NOTICES.md` are embedded and
+  copied to `dist/`.
 - Native tests for rules (including perft positions), history, draws,
-  takebacks, review, the `PlayState` controller and license/asset integration;
-  ADR-0006 and ADR-0007.
+  takebacks, review, the `PlayState` controller, board roving-tabindex and
+  arrow-key helpers, and license/asset integration; ADR-0006 and ADR-0007.
 
 ### Changed
 

@@ -23,9 +23,15 @@ its rules/history foundation:
   interactive board, status and action controls, coach card, analysis side
   panel, move history, FEN display, footer and fixed mobile navigation.
 - **Implemented:** legal standard-chess play for both sides: legal-move
-  highlighting, captures, castling, en passant, a Q/R/B/N promotion picker,
-  check/checkmate/stalemate detection, SAN and FEN through `shakmaty 0.31.0`
-  behind the pure-Rust `caw-and-check-core` crate.
+  highlighting, captures, castling, en passant, a focus-managed Q/R/B/N
+  promotion modal built on native `<dialog>`, check/checkmate/stalemate
+  detection (with the checked king highlighted in both check and checkmate),
+  SAN and FEN through `shakmaty 0.31.0` behind the pure-Rust
+  `caw-and-check-core` crate.
+- **Implemented:** keyboard-accessible board navigation using a single Tab stop
+  and roving `tabindex`: arrow keys move focus and update the active square,
+  Enter/Space activate the focused square, and active focus stays consistent
+  after moves, review navigation, promotion handling and new-game resets.
 - **Implemented:** real move history with one immutable snapshot per ply;
   first/previous/next/latest navigation and clickable move-list entries; the
   review cursor is read-only and never changes the live game.
@@ -38,9 +44,12 @@ its rules/history foundation:
 - **Implemented:** explicit takeback and new-game confirmations. A takeback
   truncates live history, restores the previous position and marks the game as
   **unrated practice**; new game resets the board, history and that flag.
-- **Implemented:** an accessible About & licenses dialog using native
-  `<dialog>` elements, with the canonical `LICENSE` and
-  `THIRD_PARTY_NOTICES.md` embedded and copied into `dist/`.
+- **Implemented:** accessible native `<dialog>` modals for About & licenses,
+  takeback/new-game confirmations and pawn promotion; the promotion modal has
+  an accessible name and description, traps focus within its choices, cancels
+  with Escape or Cancel and restores focus to the destination square. The About
+  dialog embeds and copies the canonical `LICENSE` and
+  `THIRD_PARTY_NOTICES.md` into `dist/`.
 - **Implemented:** native tests for rules, history, draws, review, the play
   controller and vendored assets, plus formatting, lint, strict Rustdoc and
   debug/release Trunk build checks.
@@ -150,16 +159,18 @@ trunk build --release
 ```
 
 At the Rules & History milestone, `cargo test --workspace` reports
-**42 passed, 0 failed**: 5 app `PlayState` unit tests, 6 asset/license
-integration tests, 6 core unit tests, 12 rules integration tests, 13
-history/draw integration tests and 0 doc tests. Browser verification against a
-local static server covers desktop 1440 × 1100, tablet 820 × 1100, mobile
-390 × 844 and a 320 px minimum-width overflow check: legal moves by click and
-keyboard, promotion choice and cancellation, read-only review, takeback
-confirmation/unrated marking, new-game reset, threefold draw claim, About &
-licenses modal open/Escape/close, and no horizontal overflow. The manual
-checklist and test categories are documented in
-[`docs/TESTING.md`](docs/TESTING.md).
+**47 passed, 0 failed**: 10 app unit tests (8 `PlayState` controller tests and 2
+board keyboard/roving-tabindex helper tests), 6 asset/license integration
+tests, 6 core unit tests, 12 rules integration tests, 13 history/draw
+integration tests and 0 doc tests. Browser verification against a local static
+server covers desktop 1440 × 1100, tablet 820 × 1100, mobile 390 × 844 and
+minimum-width 320 × 844: single-Tab-stop board focus order, arrow-key focus
+and active-tab-stop movement, Enter/Space activation, focus restoration after
+Escape/Cancel in the promotion modal, promotion selection, checkmate king
+highlighting, read-only review, takeback confirmation/unrated marking,
+new-game reset, threefold draw claim, About & licenses modal open/Escape/close,
+and no horizontal overflow. The manual checklist and test categories are
+documented in [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Production Build
 

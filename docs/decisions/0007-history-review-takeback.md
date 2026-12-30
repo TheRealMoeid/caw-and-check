@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
+- **Updated:** 2026-12-30 (roving-tabindex board and focus-managed promotion modal)
 - **Deciders:** Project owner
 - **Milestone:** Rules & History
 - **Related:** [ADR-0005](0005-live-state-and-coach-decoupling.md)
@@ -40,28 +41,45 @@ first implementation of that separation. It must support:
 ### Browser controller
 
 - `PlayState` in `src/play.rs` holds separate reactive signals for the live
-  `Game`, the `ReviewCursor`, selected square, pending promotion, pending
-  confirmation dialog and About dialog. It is the single shared context for the
-  board, player strips, game controls, side panel, top bar and dialogs.
+  `Game`, the `ReviewCursor`, selected square, active board square, pending
+  promotion, pending confirmation dialog and About dialog. It is the single
+  shared context for the board, player strips, game controls, side panel, top
+  bar and dialogs.
 - `displayed_*` accessors read `game` + `cursor`; live mutations operate on
   `game` and then move the cursor to the live ply. Navigation (`go_to_ply`,
   `go_to_first`, `go_to_previous`, `go_to_next`, `return_to_live`) only changes
-  the cursor and clears transient selection/promotion state.
+  the cursor and clears transient selection/promotion state while preserving
+  the active board square.
+- The board uses a roving `tabindex`: `PlayState` tracks one active square
+  (initially and after a new-game reset `a8`, the first square in DOM/reading
+  order) that has `tabindex="0"`, while the other 63 squares have
+  `tabindex="-1"`. Arrow keys move focus and update the active square; focusing
+  or clicking a square also updates it. Successful moves set the active square
+  to `move.to()`, review navigation/takeback preserve it, and promotion
+  cancellation restores it to the destination. Enter and Space use native
+  button activation; Tab exits the board normally and Shift+Tab returns to the
+  active square. The checked king square is highlighted for both ongoing check
+  and checkmate.
 - The board is interactive only when the cursor is at the live ply, the live
   game is not over, and no promotion is pending. In review, squares remain
   focusable for reading with arrow keys, but activation is ignored and ARIA
   labels announce `read-only review`.
-- A pawn reaching the last rank opens an inline promotion picker with queen,
-  rook, bishop and knight buttons (queen focused first); Cancel discards the
-  pending move. The board is non-interactive while the picker is open.
+- A pawn reaching the last rank opens a native `<dialog>` promotion modal with
+  queen, rook, bishop and knight choices plus Cancel; Sahne SVGs are reused
+  through `Piece::asset_path`. The dialog has an accessible name and
+  description, moves focus to Queen on open, and contains Tab/Shift+Tab within
+  its choices. Escape or Cancel clears the pending promotion/selection without
+  playing the move and restores focus to the destination board square; choosing
+  a piece completes the move and returns focus to the destination. The board is
+  non-interactive while the modal is open.
 - The move list groups live records into numbered White/Black rows. Selecting a
   row or the first/previous/next/latest controls moves only the review cursor.
   The FEN panel is a read-only `<textarea>` showing the displayed position and
   updates with the cursor.
 - Takeback and new game open native `<dialog>` confirmations. Cancel or Escape
   dismisses them without changing state; confirming performs the core action.
-  New game replaces `Game` with a fresh game, resets the cursor and clears
-  unrated-practice status.
+  New game replaces `Game` with a fresh game, resets the cursor and active board
+  square to `a8`, and clears unrated-practice status.
 - About & licenses uses a native `<dialog>` with canonical `LICENSE` and
   `THIRD_PARTY_NOTICES.md` embedded with `include_str!` and copied into `dist/`
   by Trunk. The same files are linked as local files from the dialog.
@@ -81,6 +99,9 @@ first implementation of that separation. It must support:
 
 - Reviewing cannot corrupt live moves, repetition counts, status or unrated
   state; core and `PlayState` tests enforce this.
+- Roving tabindex, a focus-managed promotion modal and preserved active-square
+  state keep keyboard and screen-reader users from tabbing through 64 squares
+  and make cancellation/focus restoration deterministic.
 - Snapshots make every historical view exact, including SAN, side to move,
   castling/en passant state and recorded status.
 - Explicit confirmations make destructive actions hard to trigger accidentally

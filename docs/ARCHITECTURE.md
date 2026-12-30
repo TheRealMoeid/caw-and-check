@@ -13,8 +13,8 @@ History milestone provides:
 - a Cargo workspace with a browser app (`caw-and-check`) and a pure domain
   crate (`caw-and-check-core`);
 - a responsive play screen with interactive legal chess for two local players;
-- legal-move highlighting, captures, castling, en passant and a Q/R/B/N
-  promotion picker;
+- legal-move highlighting, captures, castling, en passant and a focus-managed
+  Q/R/B/N promotion dialog using native `<dialog>`;
 - check, checkmate, stalemate and draw handling (insufficient material,
   threefold and fivefold repetition, 50-move and 75-move rules);
 - real move history with SAN, a read-only FEN panel, first/previous/next/latest
@@ -22,8 +22,9 @@ History milestone provides:
 - a read-only review cursor separate from the authoritative live game;
 - explicit takeback and new-game confirmations; takeback truncates live history
   and marks the game as unrated practice;
-- native `<dialog>` overlays for About & licenses and destructive confirmations,
-  with canonical license files embedded and copied into `dist/`;
+- native `<dialog>` overlays for About & licenses, destructive confirmations and
+  pawn promotion, with canonical license files embedded and copied into
+  `dist/`;
 - the vendored Sahne chess-piece SVGs behind a piece-set mapping, the supplied
   `Untitled.png` analysis reference image and the original Rook crow artwork;
 - native tests for rules, history, draws, review, the UI play controller and
@@ -90,7 +91,7 @@ index.html (Trunk entry; hashed CSS/JS/WASM references)
 PlayState (src/play.rs)
   ├─► Game (core) ──► Position / Move / Square ──► shakmaty::Chess
   ├─► ReviewCursor (core) — read-only ply selection
-  └─► selected / promotion / confirm / about signals
+  └─► selected / active square / promotion / confirm / about signals
 ```
 
 - `index.html` loads the stylesheet and the Trunk-generated module script; the
@@ -102,21 +103,39 @@ PlayState (src/play.rs)
   presentation components. There is no router, store, network layer or
   persistence yet.
 - `ChessBoard` renders 64 `role="gridcell"` buttons inside `role="row"`
-  containers in a labelled `role="grid"`. Square buttons request piece SVGs via
+  containers in a labelled `role="grid"`. It uses a roving `tabindex`: only
+  `PlayState`'s active square has `tabindex="0"` and the other 63 squares have
+  `tabindex="-1"`, so the board is one page Tab stop. Arrow keys move DOM focus
+  and update the active square (clamped at board edges); focus events and
+  clicks also update it, and native Enter/Space button activation selects
+  squares or plays moves. Tab exits the board normally and Shift+Tab returns to
+  the active square. The active square starts/resets at `a8` (the first square
+  in DOM/reading order), follows successful move destinations, survives review
+  navigation/takebacks, and returns to the destination square after promotion
+  cancellation. Square buttons request piece SVGs via
   `Piece::asset_path(ACTIVE_PIECE_SET)`, expose selected/legal/capture/check/
-  read-only states in ARIA labels and classes, and support arrow-key focus
-  navigation plus Enter/Space activation. In historical review or after game
-  end they stay focusable for reading but ignore activation.
-- `PlayState` handles square clicks, promotion choice, review navigation, draw
-  claims, confirmations and dialog state. It calls into `Game` for live
-  mutations and updates `ReviewCursor` separately for navigation.
+  read-only states in ARIA labels and classes, and highlight the checked king
+  for both ongoing check and checkmate. In historical review or after game end
+  they stay focusable for reading but ignore activation.
+- `PromotionPicker` (in `board.rs`) is a native `<dialog>` opened with
+  `show_modal()`, labelled by its heading and described by its pawn/reaches
+  text. Queen is focused on open; Tab/Shift+Tab cycle within the Q/R/B/N and
+  Cancel buttons. Escape or Cancel clears the pending promotion and selection
+  without playing the move and restores focus to the destination board square;
+  choosing a promotion plays the move and returns focus to the destination.
+  Piece images continue to come from `Piece::asset_path`.
+- `PlayState` handles square clicks, active-square tracking, promotion choice,
+  review navigation, draw claims, confirmations and dialog state. It calls into
+  `Game` for live mutations and updates `ReviewCursor` separately for
+  navigation.
 - `SidePanel` renders the supplied analysis image at its intrinsic aspect
   ratio, the real move list, navigation controls and a read-only FEN
   `<textarea>`.
-- `AboutDialog` and `ConfirmDialog` use native `<dialog>` elements opened with
-  `show_modal()` and closed with `close()`/Escape. The About dialog embeds
-  `LICENSE` and `THIRD_PARTY_NOTICES.md` via `include_str!`, and `index.html`
-  copies both files into `dist/` for the local links.
+- `AboutDialog`, `ConfirmDialog` and the promotion dialog all use native
+  `<dialog>` elements opened with `show_modal()` and closed with
+  `close()`/Escape, which keeps focus inside the modal while open. The About
+  dialog embeds `LICENSE` and `THIRD_PARTY_NOTICES.md` via `include_str!`, and
+  `index.html` copies both files into `dist/` for the local links.
 - Trunk copies `assets/` into `dist/assets/` and hashes generated CSS/JS/WASM
   files. Nothing is fetched from a third-party origin at runtime.
 
@@ -246,7 +265,7 @@ Detailed reasoning is recorded in the ADRs:
 `Piece::asset_path` live in `crates/chess-core/src/pieces.rs`. `PieceSet::Sahne`
 maps every coloured piece to `assets/pieces/sahne/<color><kind>.svg`. Adding
 another SVG set later means adding a `PieceSet` variant (or runtime set
-identifier) and its folder; board and promotion-picker code do not know
+identifier) and its folder; board and promotion-dialog code do not know
 individual filenames.
 
 All twelve Sahne SVGs and their MIT-0 `LICENSE` are vendored unmodified in
@@ -266,18 +285,25 @@ aspect container. A native test checks its PNG signature and dimensions.
   review navigation and FEN panel. A fixed mobile bottom navigation appears at
   ≤960 px.
 - The board is an interactive accessible grid with `role="grid"`, rows and
-  gridcell buttons. Each square has a descriptive `aria-label` (piece, selected
-  state, legal move/capture, check, read-only review), arrow-key focus
-  navigation, Enter/Space activation and visible `:focus-visible` styling.
-  Button rows also have `aria-selected`, `aria-disabled`, and piece images use
-  empty alt text because the square button carries the label.
+  gridcell buttons. It uses a single-Tab-stop roving `tabindex` (one active
+  square at `0`, all others at `-1`) with arrow-key focus movement and native
+  Enter/Space activation. Each square has a descriptive `aria-label` (piece,
+  selected state, legal move/capture, check, read-only review), plus
+  `aria-selected`, `aria-disabled`, visible `:focus-visible` styling and empty
+  alt text on piece images because the square button carries the label. The
+  checked king is highlighted and announced for both check and checkmate.
 - Historical review is read-only: cells remain focusable for inspection but
   clicks/activation are ignored and a status banner explains how to return to
-  live.
+  live. Review navigation preserves the active board square so returning to the
+  board resumes at the same tab stop.
 - Native `<dialog>` elements provide modal focus handling, Escape dismissal and
-  backdrop styling. Status, review banner and claim bar use live regions; the
-  move list and promotion picker use labelled groups. A skip link and
-  `prefers-reduced-motion` handling remain present.
+  backdrop styling for About/licenses, confirmations and promotion. The
+  promotion dialog has an accessible name/description, starts focus on Queen,
+  keeps Tab/Shift+Tab inside its buttons and returns focus to the destination
+  square after Escape, Cancel or a completed promotion. Status, review banner
+  and claim bar use live regions; the move list and promotion choices use
+  labelled groups. A skip link and `prefers-reduced-motion` handling remain
+  present.
 - Icons are inline SVG glyphs hidden from assistive technology; no new chess
   artwork or fonts were introduced for this milestone. Player strips reuse the
   Sahne knight SVG as an avatar through `Piece::asset_path`.
@@ -314,8 +340,9 @@ takeback in local practice and resets on a new game.
 
 ## Testing and Verification
 
-- `cargo test --workspace` runs app `PlayState` unit tests, core unit tests,
-  rules and history integration tests, and asset/license integration tests.
+- `cargo test --workspace` runs app `PlayState` and board keyboard/roving
+  helper unit tests, core unit tests, rules and history integration tests, and
+  asset/license integration tests.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings` and
   strict `cargo doc --workspace --no-deps` (with `RUSTDOCFLAGS="-D warnings"`)
   cover style, lints and public API documentation.

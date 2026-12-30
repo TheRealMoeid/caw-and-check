@@ -7,6 +7,7 @@
 use caw_and_check_core::pieces::{ACTIVE_PIECE_SET, PROMOTION_CHOICES, Piece, PieceKind};
 use caw_and_check_core::position::Square;
 use leptos::ev::KeyboardEvent;
+use leptos::html;
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::{HtmlElement, window};
@@ -16,11 +17,46 @@ use crate::play::PlayState;
 /// Files in left-to-right order from White's perspective.
 pub const FILES: [char; 8] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
-/// Renders the interactive chessboard and promotion picker.
+/// Returns the square reached from `square` by an arrow key, clamped to the board.
+fn arrow_neighbor(square: Square, key: &str) -> Option<Square> {
+    let (file_delta, rank_delta): (i8, i8) = match key {
+        "ArrowUp" => (0, 1),
+        "ArrowDown" => (0, -1),
+        "ArrowLeft" => (-1, 0),
+        "ArrowRight" => (1, 0),
+        _ => return None,
+    };
+    let file = (i8::try_from(square.file()).unwrap_or(0) + file_delta).clamp(0, 7) as u8;
+    let rank = (i8::try_from(square.rank()).unwrap_or(0) + rank_delta).clamp(0, 7) as u8;
+    Square::from_coords(file, rank)
+}
+
+/// Roving-tabindex value: only the active square participates in page Tab order.
+fn square_tabindex(active: Square, square: Square) -> &'static str {
+    if active == square { "0" } else { "-1" }
+}
+
+/// Moves DOM focus to an element by its id.
+fn focus_element_by_id(id: &str) {
+    if let Some(element) = window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.get_element_by_id(id))
+        .and_then(|element| element.dyn_ref::<HtmlElement>().cloned())
+    {
+        let _ = element.focus();
+    }
+}
+
+/// Moves DOM focus to a rendered board square by its stable element id.
+fn focus_square(square: Square) {
+    focus_element_by_id(&format!("square-{square}"));
+}
+
+/// Renders the interactive chessboard and promotion dialog.
 ///
-/// Board interaction is live only when the review cursor points at the live
-/// ply and the game is still in progress. Historical review remains readable
-/// and keyboard navigable, but moves and selections are ignored.
+/// The board is a single roving-tabindex grid stop; historical review remains
+/// readable and keyboard navigable, but moves and selections are ignored when
+/// the review cursor is not at the live ply or the game is over.
 #[component]
 pub fn ChessBoard() -> impl IntoView {
     let state = expect_context::<PlayState>();
@@ -104,30 +140,13 @@ pub fn ChessBoard() -> impl IntoView {
             };
 
             let on_keydown = move |event: KeyboardEvent| {
-                let delta = match event.key().as_str() {
-                    "ArrowUp" => Some((0i8, 1i8)),
-                    "ArrowDown" => Some((0, -1)),
-                    "ArrowLeft" => Some((-1, 0)),
-                    "ArrowRight" => Some((1, 0)),
-                    _ => None,
-                };
-                let Some((file_delta, rank_delta)) = delta else {
+                let key = event.key();
+                let Some(target) = arrow_neighbor(square, &key) else {
                     return;
                 };
                 event.prevent_default();
-                let target_file = (i8::try_from(file).unwrap_or(0) + file_delta).clamp(0, 7) as u8;
-                let target_rank = (i8::try_from(rank).unwrap_or(0) + rank_delta).clamp(0, 7) as u8;
-                let Some(target) = Square::from_coords(target_file, target_rank) else {
-                    return;
-                };
-                let target_id = format!("square-{target}");
-                if let Some(element) = window()
-                    .and_then(|window| window.document())
-                    .and_then(|document| document.get_element_by_id(&target_id))
-                    .and_then(|element| element.dyn_ref::<HtmlElement>().cloned())
-                {
-                    let _ = element.focus();
-                }
+                state.set_active_square(target);
+                focus_square(target);
             };
 
             let piece = move || state.displayed_piece_at(square);
@@ -142,7 +161,9 @@ pub fn ChessBoard() -> impl IntoView {
                     aria-label=label
                     aria-selected=move || is_selected().to_string()
                     aria-disabled=move || (!is_interactive()).to_string()
+                    tabindex=move || square_tabindex(state.active_square(), square)
                     on:click=move |_| state.square_clicked(square)
+                    on:focus=move |_| state.set_active_square(square)
                     on:keydown=on_keydown
                 >
                     {move || piece().map(|piece| view! {
@@ -180,7 +201,7 @@ pub fn ChessBoard() -> impl IntoView {
                 </div>
             </div>
             <p class="sr-only" id="board-help">
-                "Use the arrow keys to move between squares. Press Enter or Space to select a piece, then choose a highlighted legal destination. Historical positions are read-only."
+                "Use the arrow keys to move between squares; the board is a single tab stop. Press Enter or Space to select a piece, then choose a highlighted legal destination. Historical positions are read-only."
             </p>
             <PromotionPicker />
         </>
@@ -190,8 +211,53 @@ pub fn ChessBoard() -> impl IntoView {
 #[component]
 fn PromotionPicker() -> impl IntoView {
     let state = expect_context::<PlayState>();
+    let dialog_ref = NodeRef::<html::Dialog>::new();
 
-    let picker = move || {
+    Effect::new(move |_| {
+        let Some(dialog) = dialog_ref.get() else {
+            return;
+        };
+        if state.promotion_prompt().is_some() {
+            if !dialog.open() {
+                let _ = dialog.show_modal();
+                if let Some(queen) = dialog
+                    .query_selector(".promotion-button--queen")
+                    .ok()
+                    .flatten()
+                    .and_then(|element| element.dyn_ref::<HtmlElement>().cloned())
+                {
+                    let _ = queen.focus();
+                }
+            }
+        } else if dialog.open() {
+            dialog.close();
+        }
+    });
+
+    let on_dialog_keydown = move |event: KeyboardEvent| {
+        if event.key() != "Tab" {
+            return;
+        }
+        let active_id = window()
+            .and_then(|window| window.document())
+            .and_then(|document| document.active_element())
+            .map(|element| element.id())
+            .unwrap_or_default();
+        let queen_id = "promotion-choice-queen";
+        let cancel_id = "promotion-cancel";
+        let inside_dialog = active_id == cancel_id || active_id.starts_with("promotion-choice-");
+        if event.shift_key() {
+            if active_id == queen_id || !inside_dialog {
+                event.prevent_default();
+                focus_element_by_id(cancel_id);
+            }
+        } else if active_id == cancel_id || !inside_dialog {
+            event.prevent_default();
+            focus_element_by_id(queen_id);
+        }
+    };
+
+    let content = move || {
         state.promotion_prompt().map(|prompt| {
             let color = prompt.color();
             let destination = prompt.to();
@@ -200,10 +266,17 @@ fn PromotionPicker() -> impl IntoView {
                 .map(|kind| {
                     let image = Piece::new(color, kind).asset_path(ACTIVE_PIECE_SET);
                     let label = format!("Promote to {}", kind.name());
+                    let class = if kind == PieceKind::Queen {
+                        "promotion-button promotion-button--queen"
+                    } else {
+                        "promotion-button"
+                    };
+                    let id = format!("promotion-choice-{}", kind.name().to_ascii_lowercase());
                     view! {
                         <button
                             type="button"
-                            class="promotion-button"
+                            id=id
+                            class=class
                             aria-label=label
                             autofocus=kind == PieceKind::Queen
                             on:click=move |_| state.choose_promotion(kind)
@@ -216,37 +289,110 @@ fn PromotionPicker() -> impl IntoView {
                 .collect_view();
 
             view! {
-                <section class="promotion-picker" aria-labelledby="promotion-title">
-                    <div class="promotion-picker__copy">
-                        <h2 class="promotion-picker__title" id="promotion-title">
+                <div class="modal__header">
+                    <div>
+                        <p class="panel__eyebrow">"Pawn promotion"</p>
+                        <h2 class="modal__title" id="promotion-title">
                             "Choose a promotion"
                         </h2>
-                        <p class="promotion-picker__text">
-                            {format!(
-                                "{} pawn reaches {}. Pick a piece to finish the move.",
-                                color.label(),
-                                destination
-                            )}
-                        </p>
                     </div>
+                </div>
+                <div class="modal__body">
+                    <p id="promotion-description">
+                        {format!(
+                            "{} pawn reaches {}. Pick a piece to finish the move.",
+                            color.label(),
+                            destination
+                        )}
+                    </p>
                     <div
-                        class="promotion-picker__choices"
+                        class="promotion-choices"
                         role="group"
                         aria-label="Promotion piece choices"
                     >
                         {choices}
+                    </div>
+                    <div class="modal__actions">
                         <button
                             type="button"
-                            class="button button--ghost promotion-picker__cancel"
+                            id="promotion-cancel"
+                            class="button button--ghost promotion-cancel"
                             on:click=move |_| state.cancel_promotion()
                         >
                             "Cancel"
                         </button>
                     </div>
-                </section>
+                </div>
             }
         })
     };
 
-    view! { {picker} }
+    view! {
+        <dialog
+            node_ref=dialog_ref
+            class="modal modal--promotion"
+            aria-labelledby="promotion-title"
+            aria-describedby="promotion-description"
+            on:keydown=on_dialog_keydown
+            on:close=move |_| {
+                state.cancel_promotion();
+                focus_square(state.active_square());
+            }
+        >
+            {content}
+        </dialog>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn square(name: &str) -> Square {
+        Square::from_name(name).expect("test square name should be valid")
+    }
+
+    #[test]
+    fn arrow_keys_move_and_clamp_on_board_edges() {
+        assert_eq!(arrow_neighbor(square("e4"), "ArrowUp"), Some(square("e5")));
+        assert_eq!(
+            arrow_neighbor(square("e4"), "ArrowDown"),
+            Some(square("e3"))
+        );
+        assert_eq!(
+            arrow_neighbor(square("e4"), "ArrowLeft"),
+            Some(square("d4"))
+        );
+        assert_eq!(
+            arrow_neighbor(square("e4"), "ArrowRight"),
+            Some(square("f4"))
+        );
+        assert_eq!(
+            arrow_neighbor(square("a8"), "ArrowLeft"),
+            Some(square("a8"))
+        );
+        assert_eq!(arrow_neighbor(square("a8"), "ArrowUp"), Some(square("a8")));
+        assert_eq!(
+            arrow_neighbor(square("h1"), "ArrowRight"),
+            Some(square("h1"))
+        );
+        assert_eq!(
+            arrow_neighbor(square("h1"), "ArrowDown"),
+            Some(square("h1"))
+        );
+        assert_eq!(arrow_neighbor(square("e4"), "Enter"), None);
+    }
+
+    #[test]
+    fn roving_tabindex_keeps_exactly_one_square_tabbable() {
+        for active in [square("a8"), square("e4"), square("h1")] {
+            let tabbable: Vec<Square> = Square::ALL
+                .into_iter()
+                .filter(|square| square_tabindex(active, *square) == "0")
+                .collect();
+            assert_eq!(tabbable, vec![active]);
+            assert_eq!(square_tabindex(active, active), "0");
+            assert_eq!(square_tabindex(active, square("a1")), "-1");
+        }
+    }
 }

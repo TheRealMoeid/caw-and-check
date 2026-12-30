@@ -722,48 +722,14 @@ button {
    Promotion picker and game controls
    -------------------------------------------------------------------------- */
 
-.promotion-picker {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px 16px;
-    margin-top: 16px;
-    padding: 14px 16px;
-    border: 2px solid var(--ink);
-    border-radius: 22px;
-    background: var(--gold-soft);
-    box-shadow: 0 4px 0 rgba(31, 44, 51, 0.14);
+.modal--promotion {
+    width: min(100% - 32px, 520px);
 }
 
-.promotion-picker__copy {
-    flex: 1 1 200px;
-    min-width: 0;
-}
-
-.promotion-picker__title {
-    margin: 0 0 3px;
-    color: var(--ink);
-    font-family: var(--font-display);
-    font-size: 20px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    line-height: 1.1;
-}
-
-.promotion-picker__text {
-    margin: 0;
-    color: var(--ink-2);
-    font-size: 13px;
-    font-weight: 700;
-    line-height: 1.4;
-}
-
-.promotion-picker__choices {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+.promotion-choices {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
 }
 
 .promotion-button {
@@ -772,7 +738,8 @@ button {
     align-items: center;
     justify-content: center;
     gap: 2px;
-    min-width: 68px;
+    width: 100%;
+    min-width: 0;
     padding: 7px 9px 5px;
     border: 2px solid var(--ink);
     border-radius: 15px;
@@ -806,8 +773,8 @@ button {
     pointer-events: none;
 }
 
-.promotion-picker__cancel {
-    align-self: center;
+.promotion-cancel {
+    min-width: 120px;
 }
 
 .game-controls {
@@ -1460,12 +1427,17 @@ button {
 }
 
 .modal__section p,
-.modal--confirm .modal__body > p {
+.modal--confirm .modal__body > p,
+.modal--promotion .modal__body > p {
     margin: 0 0 9px;
     color: var(--ink-2);
     font-size: 14px;
     font-weight: 650;
     line-height: 1.55;
+}
+
+.modal--promotion .modal__body > p {
+    margin-bottom: 14px;
 }
 
 .modal__links {
@@ -1847,20 +1819,13 @@ button {
         border-radius: 14px;
     }
 
-    .promotion-picker {
-        gap: 10px;
-        padding: 12px;
-        border-radius: 18px;
-    }
-
-    .promotion-picker__choices {
-        width: 100%;
+    .promotion-choices {
+        gap: 8px;
     }
 
     .promotion-button {
-        flex: 1 1 56px;
-        min-width: 56px;
-        padding: 6px 4px 4px;
+        min-width: 0;
+        padding: 6px 2px 4px;
     }
 
     .promotion-button img {
@@ -1868,7 +1833,7 @@ button {
         height: 34px;
     }
 
-    .promotion-picker__cancel {
+    .promotion-cancel {
         flex: 1 1 100%;
     }
 
