@@ -35,37 +35,45 @@ Delivered the responsive visual foundation and its documentation:
 
 ## Current
 
-**No implementation milestone is in progress.** The repository is paused at the
-completed foundation milestone while the documentation and public repository
-checkpoint is reviewed.
+### Rules & History milestone (`feat/rules-history`, pending review)
+
+Implemented, verified and documented on `feat/rules-history`, targeting
+`feature/foundation`; not yet merged. Delivered:
+
+- `shakmaty 0.31.0` in `caw-and-check-core` for legal moves, captures,
+  castling, en passant, Q/R/B/N promotions, check/checkmate/stalemate, SAN and
+  FEN. The app crate consumes core wrapper types only.
+- Interactive accessible board with legal-move highlighting, single-Tab-stop
+  roving `tabindex`, arrow-key focus/active-square movement, Enter/Space
+  activation, focus-managed native `<dialog>` promotion choices and read-only
+  historical views; the checked king is highlighted in check and checkmate.
+- Live game history with immutable snapshot per ply, SAN move list, FEN panel,
+  clickable rows and first/previous/next/latest review navigation.
+- Draw handling: automatic stalemate, insufficient material, fivefold
+  repetition and 75-move rule; claimable threefold repetition and 50-move rule
+  for the current position; checkmate precedence over the 75-move rule.
+  Intended-move draw claims and complete dead-position detection remain out of
+  scope and are documented as limitations.
+- Explicit takeback/new-game confirmations; takeback truncates live history,
+  clears a claimed draw and marks the game unrated practice.
+- About & licenses native dialog with embedded/copied canonical `LICENSE` and
+  `THIRD_PARTY_NOTICES.md`.
+- Native tests (47 total at verification, including board roving-tabindex/
+  arrow-key helpers, active-focus tracking, promotion cancellation focus
+  restoration and check/checkmate king highlighting), strict Rustdoc/Clippy
+  checks, debug/release Trunk builds, browser checks at desktop/tablet/mobile
+  widths down to 320 px and documentation updates including ADR-0006 and
+  ADR-0007.
+
+Out of scope for this milestone: bot search, calibration, clocks, lessons,
+dialogue, progression, persistence and accounts.
 
 ## Planned
 
 The following sequence is tentative and requires explicit approval before each
 milestone starts. None of these features exists in the codebase today.
 
-### 1. Rules and history foundation
-
-Goal: establish correct chess rules and a clean split between live play and
-review.
-
-- Add `shakmaty` for legal move generation, check/checkmate/stalemate and draw
-  rules.
-- Replace the static board preview with an interactive, accessible board:
-  piece selection, legal-move highlighting, castling, en passant and a
-  promotion picker.
-- Model live game state separately from undo/review snapshots.
-- Implement the move list, navigation controls (first/previous/next/last) and
-  read-only review browsing.
-- Define rated takeback behavior: truncating live history marks the game as
-  unrated practice.
-- Add unit/integration tests for move legality, state transitions and review
-  navigation; update all affected docs and add ADRs as decisions arise.
-
-Out of scope for this milestone: bot search, calibration, lessons, dialogue and
-progression.
-
-### 2. Custom bot engine and calibrated opponent ladder
+### 1. Custom bot engine and calibrated opponent ladder
 
 - Implement a custom engine and `SkillProfile`/`BotId` tiers from 100 to 1500.
 - Design human-like behavioral difficulty profiles; calibrate beyond
@@ -73,9 +81,9 @@ progression.
 - Keep engine strength independent from coach character identity.
 - Add perft/regression, strength-tier and performance tests.
 
-*Depends on the rules/history foundation.*
+*Depends on the completed rules/history foundation.*
 
-### 3. Coach domain and dialogue system
+### 2. Coach domain and dialogue system
 
 - Introduce typed coach events and already-classified chess facts.
 - Build dialogue selection and Rook's voice for reactions/lessons; the coach
@@ -84,9 +92,10 @@ progression.
 - Support later roster mapping for additional characters without engine
   changes.
 
-*Depends on the rules/history foundation; integrates with engine events.*
+*Depends on the completed rules/history foundation; integrates with engine
+events.*
 
-### 4. Lessons, practice and progression
+### 3. Lessons, practice and progression
 
 - Interactive bite-sized lessons and adaptive practice.
 - Player progress, XP, streak and rating behavior with optional browser-local
@@ -96,7 +105,7 @@ progression.
 
 *Depends on rules/history, engine and coach milestones.*
 
-### 5. Release hardening (candidate)
+### 4. Release hardening (candidate)
 
 - Performance and bundle-size review, broader browser verification and
   accessibility audit.

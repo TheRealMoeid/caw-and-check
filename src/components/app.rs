@@ -1,16 +1,39 @@
-//! The application's responsive visual shell: header, navigation, content
-//! regions and footer. Game controls are intentionally deferred.
+//! The application's responsive play screen: header, interactive board, game
+//! controls, side panel, footer and dialogs.
 
+use caw_and_check_core::pieces::Color;
 use leptos::prelude::*;
 
 use super::coach_dock::CoachDock;
+use super::dialogs::{AboutDialog, ConfirmDialog};
+use super::game_controls::GameControls;
+use super::player_strip::PlayerStrip;
 use super::side_panel::SidePanel;
 use super::top_bar::{MobileNav, TopBar};
-use crate::board::BoardPreview;
+use crate::board::ChessBoard;
+use crate::play::PlayState;
 
-/// Composes the responsive play-screen shell: top bar, stage, side panel and footer.
+/// Composes the responsive play screen and provides the shared play state.
 #[component]
 pub fn App() -> impl IntoView {
+    provide_context(PlayState::new());
+    let state = expect_context::<PlayState>();
+
+    let practice_badge = move || {
+        if state.is_unrated_practice() {
+            "Unrated practice"
+        } else {
+            "Local practice"
+        }
+    };
+    let badge_class = move || {
+        if state.is_unrated_practice() {
+            "preview-badge preview-badge--unrated"
+        } else {
+            "preview-badge"
+        }
+    };
+
     view! {
         <div class="app">
             <a class="skip-link" href="#main-content">"Skip to board"</a>
@@ -20,50 +43,19 @@ pub fn App() -> impl IntoView {
                     <header class="stage__header">
                         <div class="stage__eyebrows">
                             <span class="eyebrow">"Play"</span>
-                            <span class="preview-badge">"Foundation preview"</span>
+                            <span class=badge_class>{practice_badge}</span>
                         </div>
                         <h1 class="stage__title" id="stage-title">"Your move."</h1>
                         <p class="stage__lede">
-                            "The board is set, the pieces are sharp, and Rook is already forming opinions about your opening."
+                            "A two-sided local practice board with legal moves, promotions, check and draw rules, and read-only history review. No bot, clock or saved games yet."
                         </p>
                     </header>
 
                     <div class="board-stage">
-                        <div class="player-strip player-strip--opponent">
-                            <div class="player-chip">
-                                <span class="player-chip__avatar player-chip__avatar--coach">
-                                    <img
-                                        src="assets/coach/rook-crow.svg"
-                                        alt=""
-                                        draggable="false"
-                                    />
-                                </span>
-                                <span class="player-chip__copy">
-                                    <span class="player-chip__name">"Rook"</span>
-                                    <span class="player-chip__meta">"Resident crow · coach"</span>
-                                </span>
-                            </div>
-                            <span class="rating-badge" title="Example rating for the visual preview">
-                                "800"
-                            </span>
-                        </div>
-
-                        <BoardPreview />
-
-                        <div class="player-strip player-strip--you">
-                            <div class="player-chip">
-                                <span class="player-chip__avatar player-chip__avatar--user">
-                                    <crate::components::icons::Icon name="user" />
-                                </span>
-                                <span class="player-chip__copy">
-                                    <span class="player-chip__name">"You"</span>
-                                    <span class="player-chip__meta">"White · ready when you are"</span>
-                                </span>
-                            </div>
-                            <span class="rating-badge rating-badge--muted" title="Player rating is not active in the preview">
-                                "Unrated"
-                            </span>
-                        </div>
+                        <PlayerStrip side=Color::Black />
+                        <ChessBoard />
+                        <PlayerStrip side=Color::White />
+                        <GameControls />
                     </div>
 
                     <CoachDock />
@@ -75,14 +67,16 @@ pub fn App() -> impl IntoView {
             <footer class="site-footer">
                 <p>
                     <span class="site-footer__brand">"Caw & Check"</span>
-                    " · Foundation preview. This is the visual shell; game logic arrives in the next milestone."
+                    " · Rules & History milestone. Local play only — bots, lessons, coach dialogue and persistence are not implemented."
                 </p>
                 <p>
-                    "Chess artwork: Sahne Chess & Checkers Pieces by BarioIsCoding (MIT No Attribution)."
+                    "Original code GPL-3.0-or-later. Chess artwork: Sahne Chess & Checkers Pieces by BarioIsCoding (MIT No Attribution)."
                 </p>
             </footer>
 
             <MobileNav />
+            <AboutDialog />
+            <ConfirmDialog />
         </div>
     }
 }

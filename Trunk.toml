@@ -3,7 +3,15 @@ target = "index.html"
 dist = "dist"
 
 [watch]
-watch = ["src", "crates/chess-core/src", "styles", "assets", "index.html"]
+watch = [
+    "src",
+    "crates/chess-core/src",
+    "styles",
+    "assets",
+    "index.html",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+]
 
 [serve]
 addresses = ["127.0.0.1"]

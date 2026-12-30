@@ -10,7 +10,9 @@ requirements. It is updated in the same milestone as any dependency or asset
 change.
 
 Nothing in this repository is hotlinked at runtime: all assets needed by the
-app are vendored under `assets/` and copied into `dist/` by Trunk.
+app are vendored under `assets/` and copied into `dist/` by Trunk. `LICENSE`
+and `THIRD_PARTY_NOTICES.md` are also copied into `dist/` and embedded in the
+in-app About & licenses dialog.
 
 ## Bundled Assets
 
@@ -122,27 +124,32 @@ the app's `dist/` output.
 ## Direct Rust Dependencies
 
 Both packages in the workspace declare `publish = false`; the app depends on
-the local workspace crate plus the two direct crates below.
+the local workspace crate plus the two direct crates below, and
+`caw-and-check-core` depends on `shakmaty`.
 
 | Crate | Version | Author | Source | License | Role |
 | --- | --- | --- | --- | --- | --- |
 | `leptos` | 0.8.23 (`csr` feature) | Greg Johnston | <https://github.com/leptos-rs/leptos> | MIT | Reactive UI framework compiled to WebAssembly |
 | `console_error_panic_hook` | 0.1.7 | Nick Fitzgerald | <https://github.com/rustwasm/console_error_panic_hook> | Apache-2.0 OR MIT | Routes Rust panics to the browser console |
+| `shakmaty` | 0.31.0 | Niklas Fiekas (no authors declared in crate metadata) | <https://github.com/niklasf/shakmaty> | GPL-3.0-or-later | Standard chess rules, legal moves, FEN/SAN, position equality and draw detection, used only by `caw-and-check-core` |
 
 `caw-and-check-core` is original project code under the root
-[GPL-3.0-or-later license](LICENSE). `shakmaty` is **not** a dependency in the
-current lockfile; it is planned for the rules/history milestone and the project
-license has been aligned with its GPL-3.0-or-later terms.
+[GPL-3.0-or-later license](LICENSE). `shakmaty` is used only inside that pure
+core crate and is not exposed to the browser crate; its GPL-3.0-or-later terms
+are compatible with the project's license.
 
 ## Transitive Rust Dependencies
 
-`Cargo.lock` pins **180 third-party Rust packages** (including build and
+`Cargo.lock` pins **191 third-party Rust packages** (including build and
 platform-specific dependencies) across the workspace graph. The inventory below
-is generated from `cargo metadata --format-version 1 --locked` at the
-foundation milestone. Versions, licenses, authors where declared in crate
-metadata, and repository URLs are recorded per package. Where a crate does not
-declare authors, the table says so; consult its repository for copyright
-holders and any NOTICE file.
+is generated from `cargo metadata --format-version 1 --locked` at the Rules &
+History milestone (it grew from 180 packages at the foundation milestone; the
+11 additions are `shakmaty`, `arrayvec`, `autocfg`, `bincode`,
+`bincode_derive`, `bitflags`, `btoi`, `nohash-hasher`, `num-traits`, `unty` and
+`virtue`). Versions, licenses, authors where declared in crate metadata, and
+repository URLs are recorded per package. Where a crate does not declare
+authors, the table says so; consult its repository for copyright holders and
+any NOTICE file.
 
 **Attribution and redistribution requirements for Rust crates:**
 
@@ -174,14 +181,20 @@ that remain in the lockfile.
 | `aho-corasick` | 1.1.5 | Unlicense OR MIT | `Andrew Gallant <jamslam@gmail.com>` | <https://github.com/BurntSushi/aho-corasick> |
 | `any_spawner` | 0.3.0 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `anyhow` | 1.0.105 | MIT OR Apache-2.0 | `David Tolnay <dtolnay@gmail.com>` | <https://github.com/dtolnay/anyhow> |
+| `arrayvec` | 0.7.9 | MIT OR Apache-2.0 | `bluss` | <https://github.com/bluss/arrayvec> |
 | `async-lock` | 3.5.0 | Apache-2.0 OR MIT | `Stjepan Glavina <stjepang@gmail.com>` | <https://github.com/smol-rs/async-lock> |
 | `async-once-cell` | 0.5.4 | MIT OR Apache-2.0 | `Daniel De Graaf <code@danieldg.net>` | <https://github.com/danieldg/async-once-cell> |
 | `async-trait` | 0.1.92 | MIT OR Apache-2.0 | `David Tolnay <dtolnay@gmail.com>` | <https://github.com/dtolnay/async-trait> |
 | `attribute-derive` | 0.11.0 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/ModProg/attribute-derive> |
 | `attribute-derive-macro` | 0.11.0 | MIT | `Not declared in crate metadata` | <https://github.com/ModProg/attribute-derive> |
+| `autocfg` | 1.5.2 | Apache-2.0 OR MIT | `Josh Stone <cuviper@gmail.com>` | <https://github.com/cuviper/autocfg> |
 | `base16` | 0.2.1 | CC0-1.0 | `Thom Chiovoloni <tchiovoloni@mozilla.com>` | <https://github.com/thomcc/rust-base16> |
 | `base64` | 0.22.1 | MIT OR Apache-2.0 | `Marshall Pierce <marshall@mpierce.org>` | <https://github.com/marshallpierce/rust-base64> |
+| `bincode` | 2.0.1 | MIT | `Ty Overby <ty@pre-alpha.com>; Zoey Riordan <zoey@dos.cafe>; Victor Koenders <bincode@trangar.com>` | <https://github.com/bincode-org/bincode> |
+| `bincode_derive` | 2.0.1 | MIT | `Zoey Riordan <zoey@dos.cafe>; Victor Koenders <bincode@trangar.com>` | <https://github.com/bincode-org/bincode> |
+| `bitflags` | 2.13.3 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/bitflags/bitflags> |
 | `block-buffer` | 0.10.4 | MIT OR Apache-2.0 | `RustCrypto Developers` | <https://github.com/RustCrypto/utils> |
+| `btoi` | 0.5.0 | MIT OR Apache-2.0 | `Niklas Fiekas <niklas.fiekas@backscattering.de>` | <https://github.com/niklasf/rust-btoi> |
 | `bumpalo` | 3.20.4 | MIT OR Apache-2.0 | `Nick Fitzgerald <fitzgen@gmail.com>` | <https://github.com/fitzgen/bumpalo> |
 | `bytes` | 1.12.2 | MIT | `Carl Lerche <me@carllerche.com>; Sean McArthur <sean@seanmonstar.com>` | <https://github.com/tokio-rs/bytes> |
 | `camino` | 1.2.6 | MIT OR Apache-2.0 | `Without Boats <saoirse@without.boats>; Ashley Williams <ashley666ashley@gmail.com>; Steve Klabnik <steve@steveklabnik.com>; Rain <rain@sunshowers.io>` | <https://github.com/camino-rs/camino> |
@@ -190,10 +203,10 @@ that remain in the lockfile.
 | `collection_literals` | 1.0.3 | MIT | `Not declared in crate metadata` | <https://github.com/staedoix/collection_literals> |
 | `config` | 0.15.27 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/rust-cli/config-rs> |
 | `console_error_panic_hook` | 0.1.7 | Apache-2.0/MIT | `Nick Fitzgerald <fitzgen@gmail.com>` | <https://github.com/rustwasm/console_error_panic_hook> |
-| `const_format` | 0.2.37 | Zlib | `rodrimati1992 <rodrimatt1985@gmail.com>` | <https://github.com/rodrimati1992/const_format_crates> |
-| `const_format_proc_macros` | 0.2.37 | Zlib | `rodrimati1992 <rodrimatt1985@gmail.com>` | <https://github.com/rodrimati1992/const_format_crates> |
-| `const_str_slice_concat` | 0.1.0 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `const-str` | 1.1.0 | MIT | `Nugine <nugine@foxmail.com>` | <https://github.com/Nugine/const-str> |
+| `const_format` | 0.2.37 | Zlib | `rodrimati1992 <rodrimatt1985@gmail.com>` | <https://github.com/rodrimati1992/const_format_crates/> |
+| `const_format_proc_macros` | 0.2.37 | Zlib | `rodrimati1992 <rodrimatt1985@gmail.com>` | <https://github.com/rodrimati1992/const_format_crates/> |
+| `const_str_slice_concat` | 0.1.0 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `convert_case` | 0.11.0 | MIT | `rutrum <dave@rutrum.net>` | <https://github.com/rutrum/convert-case> |
 | `convert_case` | 0.6.0 | MIT | `Rutrum <dave@rutrum.net>` | <https://github.com/rutrum/convert-case> |
 | `convert_case_extras` | 0.2.0 | MIT | `rutrum <dave@rutrum.net>` | <https://github.com/rutrum/convert-case-extras> |
@@ -206,7 +219,7 @@ that remain in the lockfile.
 | `either` | 1.19.0 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/rayon-rs/either> |
 | `either_of` | 0.1.9 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `equivalent` | 1.0.3 | Apache-2.0 OR MIT | `Not declared in crate metadata` | <https://github.com/indexmap-rs/equivalent> |
-| `erased` | 0.1.2 | MIT | `Jonathan Brouwer <jonathantbrouwer@gmail.com>; Jonathan D├╢nszelmann <jonabent@gmail.com>` | <https://github.com/JonathanBrouwer/erased> |
+| `erased` | 0.1.2 | MIT | `Jonathan Brouwer <jonathantbrouwer@gmail.com>; Jonathan Dönszelmann <jonabent@gmail.com>` | <https://github.com/JonathanBrouwer/erased> |
 | `event-listener` | 5.4.2 | Apache-2.0 OR MIT | `Stjepan Glavina <stjepang@gmail.com>; John Nunley <dev@notgull.net>` | <https://github.com/smol-rs/event-listener> |
 | `event-listener-strategy` | 0.5.4 | Apache-2.0 OR MIT | `John Nunley <dev@notgull.net>` | <https://github.com/smol-rs/event-listener-strategy> |
 | `form_urlencoded` | 1.2.3 | MIT OR Apache-2.0 | `The rust-url developers` | <https://github.com/servo/rust-url> |
@@ -219,7 +232,7 @@ that remain in the lockfile.
 | `futures-sink` | 0.3.34 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/rust-lang/futures-rs> |
 | `futures-task` | 0.3.34 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/rust-lang/futures-rs> |
 | `futures-util` | 0.3.34 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/rust-lang/futures-rs> |
-| `generic-array` | 0.14.7 | MIT | `Bart┼éomiej Kami┼ski <fizyk20@gmail.com>; Aaron Trent <novacrazy@gmail.com>` | <https://github.com/fizyk20/generic-array.git> |
+| `generic-array` | 0.14.7 | MIT | `Bartłomiej Kamiński <fizyk20@gmail.com>; Aaron Trent <novacrazy@gmail.com>` | <https://github.com/fizyk20/generic-array.git> |
 | `getrandom` | 0.4.4 | MIT OR Apache-2.0 | `The Rand Project Developers` | <https://github.com/rust-random/getrandom> |
 | `gloo-net` | 0.6.0 | MIT OR Apache-2.0 | `Rust and WebAssembly Working Group; Elina <imelina@elina.website>` | <https://github.com/rustwasm/gloo> |
 | `gloo-utils` | 0.2.0 | MIT OR Apache-2.0 | `Rust and WebAssembly Working Group` | <https://github.com/rustwasm/gloo/tree/master/crates/utils> |
@@ -235,15 +248,15 @@ that remain in the lockfile.
 | `icu_properties` | 2.4.0 | Unicode-3.0 | `The ICU4X Project Developers` | <https://github.com/unicode-org/icu4x> |
 | `icu_properties_data` | 2.4.0 | Unicode-3.0 | `The ICU4X Project Developers` | <https://github.com/unicode-org/icu4x> |
 | `icu_provider` | 2.4.0 | Unicode-3.0 | `The ICU4X Project Developers` | <https://github.com/unicode-org/icu4x> |
-| `idna` | 1.1.0 | MIT OR Apache-2.0 | `The rust-url developers` | <https://github.com/servo/rust-url> |
+| `idna` | 1.1.0 | MIT OR Apache-2.0 | `The rust-url developers` | <https://github.com/servo/rust-url/> |
 | `idna_adapter` | 1.2.2 | Apache-2.0 OR MIT | `The rust-url developers` | <https://github.com/hsivonen/idna_adapter> |
 | `indexmap` | 2.15.0 | Apache-2.0 OR MIT | `Not declared in crate metadata` | <https://github.com/indexmap-rs/indexmap> |
 | `interpolator` | 0.5.0 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/ModProg/interpolator> |
 | `itertools` | 0.14.0 | MIT OR Apache-2.0 | `bluss` | <https://github.com/rust-itertools/itertools> |
 | `itoa` | 1.0.19 | MIT OR Apache-2.0 | `David Tolnay <dtolnay@gmail.com>` | <https://github.com/dtolnay/itoa> |
 | `js-sys` | 0.3.107 | MIT OR Apache-2.0 | `The wasm-bindgen Developers` | <https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys> |
-| `konst` | 0.2.20 | Zlib | `rodrimati1992 <rodrimatt1985@gmail.com>` | <https://github.com/rodrimati1992/konst> |
-| `konst_macro_rules` | 0.2.19 | Zlib | `rodrimati1992 <rodrimatt1985@gmail.com>` | <https://github.com/rodrimati1992/konst> |
+| `konst` | 0.2.20 | Zlib | `rodrimati1992 <rodrimatt1985@gmail.com>` | <https://github.com/rodrimati1992/konst/> |
+| `konst_macro_rules` | 0.2.19 | Zlib | `rodrimati1992 <rodrimatt1985@gmail.com>` | <https://github.com/rodrimati1992/konst/> |
 | `leptos` | 0.8.23 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `leptos_config` | 0.8.10 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `leptos_dom` | 0.8.8 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
@@ -256,33 +269,35 @@ that remain in the lockfile.
 | `manyhow-macros` | 0.14.1 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/ModProg/manyhow> |
 | `memchr` | 2.8.4 | Unlicense OR MIT | `Andrew Gallant <jamslam@gmail.com>; bluss` | <https://github.com/BurntSushi/memchr> |
 | `next_tuple` | 0.1.0 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
+| `nohash-hasher` | 0.2.0 | Apache-2.0 OR MIT | `Parity Technologies <admin@parity.io>` | <https://github.com/paritytech/nohash-hasher> |
+| `num-traits` | 0.2.19 | MIT OR Apache-2.0 | `The Rust Project Developers` | <https://github.com/rust-num/num-traits> |
 | `oco_ref` | 0.2.1 | MIT | `Danik Vitek; Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `or_poisoned` | 0.1.0 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `parking` | 2.2.1 | Apache-2.0 OR MIT | `Stjepan Glavina <stjepang@gmail.com>; The Rust Project Developers` | <https://github.com/smol-rs/parking> |
 | `paste` | 1.0.15 | MIT OR Apache-2.0 | `David Tolnay <dtolnay@gmail.com>` | <https://github.com/dtolnay/paste> |
 | `pathdiff` | 0.2.3 | MIT/Apache-2.0 | `Manish Goregaokar <manishsmail@gmail.com>` | <https://github.com/Manishearth/pathdiff> |
-| `percent-encoding` | 2.3.2 | MIT OR Apache-2.0 | `The rust-url developers` | <https://github.com/servo/rust-url> |
+| `percent-encoding` | 2.3.2 | MIT OR Apache-2.0 | `The rust-url developers` | <https://github.com/servo/rust-url/> |
 | `pin-project` | 1.2.0 | Apache-2.0 OR MIT | `Not declared in crate metadata` | <https://github.com/taiki-e/pin-project> |
 | `pin-project-internal` | 1.2.0 | Apache-2.0 OR MIT | `Not declared in crate metadata` | <https://github.com/taiki-e/pin-project> |
 | `pin-project-lite` | 0.2.19 | Apache-2.0 OR MIT | `Not declared in crate metadata` | <https://github.com/taiki-e/pin-project-lite> |
 | `potential_utf` | 0.1.6 | Unicode-3.0 | `The ICU4X Project Developers` | <https://github.com/unicode-org/icu4x> |
 | `prettyplease` | 0.3.0 | MIT OR Apache-2.0 | `David Tolnay <dtolnay@gmail.com>` | <https://github.com/dtolnay/prettyplease> |
+| `proc-macro-utils` | 0.10.0 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/ModProg/proc-macro-utils> |
 | `proc-macro2` | 1.0.107 | MIT OR Apache-2.0 | `David Tolnay <dtolnay@gmail.com>; Alex Crichton <alex@alexcrichton.com>` | <https://github.com/dtolnay/proc-macro2> |
 | `proc-macro2-diagnostics` | 0.11.0 | MIT/Apache-2.0 | `Sergio Benitez <sb@sergio.bz>` | <https://github.com/SergioBenitez/proc-macro2-diagnostics> |
-| `proc-macro-utils` | 0.10.0 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/ModProg/proc-macro-utils> |
 | `quote` | 1.0.47 | MIT OR Apache-2.0 | `David Tolnay <dtolnay@gmail.com>` | <https://github.com/dtolnay/quote> |
 | `quote-use` | 0.9.0 | MIT | `Not declared in crate metadata` | <https://github.com/ModProg/quote-use> |
 | `quote-use-macros` | 0.9.0 | MIT | `Not declared in crate metadata` | <https://github.com/ModProg/quote-use> |
+| `r-efi` | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | `Not declared in crate metadata` | <https://github.com/r-efi/r-efi> |
 | `reactive_graph` | 0.2.16 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `reactive_stores` | 0.4.4 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `reactive_stores_macro` | 0.4.4 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
-| `r-efi` | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | `Not declared in crate metadata` | <https://github.com/r-efi/r-efi> |
 | `regex` | 1.13.2 | MIT OR Apache-2.0 | `The Rust Project Developers; Andrew Gallant <jamslam@gmail.com>` | <https://github.com/rust-lang/regex> |
 | `regex-automata` | 0.4.19 | MIT OR Apache-2.0 | `The Rust Project Developers; Andrew Gallant <jamslam@gmail.com>` | <https://github.com/rust-lang/regex> |
 | `regex-syntax` | 0.8.12 | MIT OR Apache-2.0 | `The Rust Project Developers; Andrew Gallant <jamslam@gmail.com>` | <https://github.com/rust-lang/regex> |
 | `rstml` | 0.13.1 | MIT | `vldm <me@vldm.cc>; stoically <stoically@protonmail.com>` | <https://github.com/rs-tml/rstml> |
-| `rustc_version` | 0.4.1 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/djc/rustc-version-rs> |
 | `rustc-hash` | 2.1.5 | Apache-2.0 OR MIT | `The Rust Project Developers` | <https://github.com/rust-lang/rustc-hash> |
+| `rustc_version` | 0.4.1 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/djc/rustc-version-rs> |
 | `rustversion` | 1.0.23 | MIT OR Apache-2.0 | `David Tolnay <dtolnay@gmail.com>` | <https://github.com/dtolnay/rustversion> |
 | `same-file` | 1.0.6 | Unlicense/MIT | `Andrew Gallant <jamslam@gmail.com>` | <https://github.com/BurntSushi/same-file> |
 | `semver` | 1.0.28 | MIT OR Apache-2.0 | `David Tolnay <dtolnay@gmail.com>` | <https://github.com/dtolnay/semver> |
@@ -297,6 +312,7 @@ that remain in the lockfile.
 | `server_fn_macro` | 0.8.12 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `server_fn_macro_default` | 0.8.6 | MIT | `Greg Johnston` | <https://github.com/leptos-rs/leptos> |
 | `sha2` | 0.10.9 | MIT OR Apache-2.0 | `RustCrypto Developers` | <https://github.com/RustCrypto/hashes> |
+| `shakmaty` | 0.31.0 | GPL-3.0-or-later | `Not declared in crate metadata` | <https://github.com/niklasf/shakmaty> |
 | `slab` | 0.4.12 | MIT | `Carl Lerche <me@carllerche.com>` | <https://github.com/tokio-rs/slab> |
 | `slotmap` | 1.1.1 | Zlib | `Orson Peters <orsonpeters@gmail.com>` | <https://github.com/orlp/slotmap> |
 | `smallvec` | 1.16.7 | MIT OR Apache-2.0 | `The Servo Project Developers` | <https://github.com/smallvec/smallvec> |
@@ -322,20 +338,22 @@ that remain in the lockfile.
 | `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | `David Tolnay <dtolnay@gmail.com>` | <https://github.com/dtolnay/unicode-ident> |
 | `unicode-segmentation` | 1.14.0 | MIT OR Apache-2.0 | `kwantam <kwantam@gmail.com>; Manish Goregaokar <manishsmail@gmail.com>` | <https://github.com/unicode-rs/unicode-segmentation> |
 | `unicode-xid` | 0.2.6 | MIT OR Apache-2.0 | `erick.tryzelaar <erick.tryzelaar@gmail.com>; kwantam <kwantam@gmail.com>; Manish Goregaokar <manishsmail@gmail.com>` | <https://github.com/unicode-rs/unicode-xid> |
+| `unty` | 0.0.4 | MIT OR Apache-2.0 | `Victor Koenders <bincode@trang.ar>` | <https://github.com/bincode-org/unty> |
 | `url` | 2.5.9 | MIT OR Apache-2.0 | `The rust-url developers` | <https://github.com/servo/rust-url> |
-| `utf_types` | 1.0.0 | Apache-2.0 OR MIT | `Henri Sivonen <hsivonen@hsivonen.fi>` | <https://github.com/hsivonen/utf_types> |
 | `utf8_iter` | 1.1.0 | Apache-2.0 OR MIT | `Henri Sivonen <hsivonen@hsivonen.fi>` | <https://github.com/hsivonen/utf8_iter> |
+| `utf_types` | 1.0.0 | Apache-2.0 OR MIT | `Henri Sivonen <hsivonen@hsivonen.fi>` | <https://github.com/hsivonen/utf_types> |
 | `uuid` | 1.29.3 | Apache-2.0 OR MIT | `Not declared in crate metadata` | <https://github.com/uuid-rs/uuid> |
 | `version_check` | 0.9.5 | MIT/Apache-2.0 | `Sergio Benitez <sb@sergio.bz>` | <https://github.com/SergioBenitez/version_check> |
+| `virtue` | 0.0.18 | MIT | `Not declared in crate metadata` | <https://github.com/bincode-org/virtue> |
 | `walkdir` | 2.5.1 | Unlicense/MIT | `Andrew Gallant <jamslam@gmail.com>` | <https://github.com/BurntSushi/walkdir> |
-| `wasm_split_helpers` | 0.2.3 | MIT OR Apache-2.0 | `Greg Johnston <greg.johnston@gmail.com>; Jeremy Maitin-Shepard <jbms@google.com>; Martin Molzer <worldsbegin@gmx.de>` | <https://github.com/WorldSEnder/wasm-split-prototype> |
-| `wasm_split_macros` | 0.2.2 | MIT OR Apache-2.0 | `Greg Johnston <greg.johnston@gmail.com>; Jeremy Maitin-Shepard <jbms@google.com>; Martin Molzer <worldsbegin@gmx.de>` | <https://github.com/WorldSEnder/wasm-split-prototype> |
 | `wasm-bindgen` | 0.2.130 | MIT OR Apache-2.0 | `The wasm-bindgen Developers` | <https://github.com/wasm-bindgen/wasm-bindgen> |
 | `wasm-bindgen-futures` | 0.4.80 | MIT OR Apache-2.0 | `The wasm-bindgen Developers` | <https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/futures> |
 | `wasm-bindgen-macro` | 0.2.130 | MIT OR Apache-2.0 | `The wasm-bindgen Developers` | <https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro> |
 | `wasm-bindgen-macro-support` | 0.2.130 | MIT OR Apache-2.0 | `The wasm-bindgen Developers` | <https://github.com/wasm-bindgen/wasm-bindgen/tree/main/crates/macro-support> |
 | `wasm-bindgen-shared` | 0.2.130 | MIT OR Apache-2.0 | `The wasm-bindgen Developers` | <https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared> |
-| `wasm-streams` | 0.5.0 | MIT OR Apache-2.0 | `Mattias Buelens <mattias@buelens.com>` | <https://github.com/MattiasBuelens/wasm-streams> |
+| `wasm-streams` | 0.5.0 | MIT OR Apache-2.0 | `Mattias Buelens <mattias@buelens.com>` | <https://github.com/MattiasBuelens/wasm-streams/> |
+| `wasm_split_helpers` | 0.2.3 | MIT OR Apache-2.0 | `Greg Johnston <greg.johnston@gmail.com>; Jeremy Maitin-Shepard <jbms@google.com>; Martin Molzer <worldsbegin@gmx.de>` | <https://github.com/WorldSEnder/wasm-split-prototype> |
+| `wasm_split_macros` | 0.2.2 | MIT OR Apache-2.0 | `Greg Johnston <greg.johnston@gmail.com>; Jeremy Maitin-Shepard <jbms@google.com>; Martin Molzer <worldsbegin@gmx.de>` | <https://github.com/WorldSEnder/wasm-split-prototype> |
 | `web-sys` | 0.3.107 | MIT OR Apache-2.0 | `The wasm-bindgen Developers` | <https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys> |
 | `winapi-util` | 0.1.11 | Unlicense OR MIT | `Andrew Gallant <jamslam@gmail.com>` | <https://github.com/BurntSushi/winapi-util> |
 | `windows-link` | 0.2.1 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/microsoft/windows-rs> |
@@ -351,5 +369,4 @@ that remain in the lockfile.
 | `zerovec` | 0.11.9 | Unicode-3.0 | `The ICU4X Project Developers` | <https://github.com/unicode-org/icu4x> |
 | `zerovec-derive` | 0.11.7 | Unicode-3.0 | `Manish Goregaokar <manishsmail@gmail.com>` | <https://github.com/unicode-org/icu4x> |
 | `zmij` | 1.0.23 | MIT | `David Tolnay <dtolnay@gmail.com>` | <https://github.com/dtolnay/zmij> |
-
 <!-- END GENERATED RUST DEPENDENCY INVENTORY -->

@@ -12,45 +12,67 @@ Duolingo or any other chess or learning product.
 
 ## Current Status
 
-**Foundation milestone complete (`0.1.0`, pre-release preview).**
+**Rules & History milestone implemented (`0.1.0`, unreleased; pending merge into
+the foundation line).**
 
-The repository currently contains the visual foundation and its documentation
-only:
+The repository currently contains a working two-sided local practice board and
+its rules/history foundation:
 
-- **Implemented:** a responsive play-screen shell rendered with Leptos
-  client-side rendering and WebAssembly — header, desktop navigation, mobile
-  bottom navigation, player strips, static preview board, coach introduction,
-  analysis side panel, move-history placeholder and footer.
-- **Implemented:** a Cargo workspace with the pure-Rust
-  `caw-and-check-core` crate behind the `caw-and-check` application.
-- **Implemented:** all twelve chess pieces from the vendored Sahne SVG set,
-  mapped through a piece-set abstraction; an original Rook crow SVG and
-  favicon; self-hosted Fredoka and Nunito fonts with their license texts.
-- **Implemented:** the supplied `Untitled.png` analysis image, displayed
-  uncropped in the side panel beside the board on desktop and below the board
-  on narrow screens.
-- **Implemented:** native tests for piece/path mapping, the static preview
-  fixture and vendored assets, plus formatting, lint and build checks.
-- **Not implemented yet:** chess rules and legal-move generation, an
-  interactive board, game history or replay, bot/engine profiles, calibration,
-  lessons, dialogue events, XP/streak/rating logic, persistence or online play.
-  The board, ratings and coach text are intentionally static previews, and
-  Learn/Review/replay controls are disabled.
+- **Implemented:** a responsive play screen rendered with Leptos client-side
+  rendering and WebAssembly — header, local-practice actions, player strips,
+  interactive board, status and action controls, coach card, analysis side
+  panel, move history, FEN display, footer and fixed mobile navigation.
+- **Implemented:** legal standard-chess play for both sides: legal-move
+  highlighting, captures, castling, en passant, a focus-managed Q/R/B/N
+  promotion modal built on native `<dialog>`, check/checkmate/stalemate
+  detection (with the checked king highlighted in both check and checkmate),
+  SAN and FEN through `shakmaty 0.31.0` behind the pure-Rust
+  `caw-and-check-core` crate.
+- **Implemented:** keyboard-accessible board navigation using a single Tab stop
+  and roving `tabindex`: arrow keys move focus and update the active square,
+  Enter/Space activate the focused square, and active focus stays consistent
+  after moves, review navigation, promotion handling and new-game resets.
+- **Implemented:** real move history with one immutable snapshot per ply;
+  first/previous/next/latest navigation and clickable move-list entries; the
+  review cursor is read-only and never changes the live game.
+- **Implemented:** draw handling — stalemate, Shakmaty's insufficient-material
+  test, fivefold repetition and the 75-move rule end the game automatically;
+  threefold repetition and the 50-move rule are offered as explicit claim
+  buttons for the current position; checkmate takes precedence over the
+  75-move rule. Draw claims based on a declared intended move are not
+  implemented.
+- **Implemented:** explicit takeback and new-game confirmations. A takeback
+  truncates live history, restores the previous position and marks the game as
+  **unrated practice**; new game resets the board, history and that flag.
+- **Implemented:** accessible native `<dialog>` modals for About & licenses,
+  takeback/new-game confirmations and pawn promotion; the promotion modal has
+  an accessible name and description, traps focus within its choices, cancels
+  with Escape or Cancel and restores focus to the destination square. The About
+  dialog embeds and copies the canonical `LICENSE` and
+  `THIRD_PARTY_NOTICES.md` into `dist/`.
+- **Implemented:** native tests for rules, history, draws, review, the play
+  controller and vendored assets, plus formatting, lint, strict Rustdoc and
+  debug/release Trunk build checks.
+- **Not implemented yet:** draw claims by intended move, complete dead-position
+  detection beyond insufficient material, clocks, draw offers/resignation, bot
+  or engine profiles, calibration, lessons, coach dialogue, XP/streak/rating
+  progression, browser persistence, accounts or online play. Learn and Review
+  navigation items remain disabled and labelled as later milestones.
 
 See [`docs/ROADMAP.md`](docs/ROADMAP.md) for milestone status and scope.
 
 ## Goals
 
 - Make learning chess playful, clear and approachable for beginners.
-- Offer a gradual opponent ladder from 100 to 1500 with human-like,
-  calibrated behavior (planned; not implemented).
+- Offer a gradual opponent ladder from 100 to 1500 with human-like, calibrated
+  behavior (planned; not implemented).
 - Keep chess strength separate from the coach's character and voice so more
   characters can be introduced later without touching the engine (design
   contract; not implemented).
-- Keep the live game authoritative and game review read-only and separate
-  (design contract; not implemented).
-- Stay a client-side, offline-friendly browser app with no runtime
-  third-party network requests and no backend for v1.
+- Keep the live game authoritative and review read-only and separate
+  (implemented for local play; bot/coach separation remains a design contract).
+- Stay a client-side, offline-friendly browser app with no runtime third-party
+  network requests and no backend for v1.
 
 ## Technology Stack
 
@@ -60,13 +82,15 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md) for milestone status and scope.
 | UI | Leptos 0.8.23 with client-side rendering (`csr`) |
 | Browser target | `wasm32-unknown-unknown` |
 | Build and dev server | Trunk 0.22.3 |
+| Chess rules | `shakmaty` 0.31.0, used only inside `caw-and-check-core` |
 | Runtime helper | `console_error_panic_hook` 0.1.7 |
 | Styling | Hand-authored responsive CSS in `styles/main.css`; no CSS framework |
 | Assets | Vendored SVG pieces, original SVG artwork, self-hosted TTF fonts, PNG |
 | Testing | `cargo test`, `cargo fmt`, `cargo clippy`, `cargo doc`, `trunk build` |
 
-`shakmaty` and an engine crate are planned for later milestones; neither is a
-dependency today. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the
+The app crate never depends on `shakmaty` directly; rules, notation, history
+and draw results arrive through core types. No engine crate exists yet. See
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the
 [ADRs](docs/decisions/README.md).
 
 ## Prerequisites
@@ -87,7 +111,8 @@ dependency today. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the
   cargo install trunk --locked --version 0.22.3
   ```
 
-- A modern browser. Foundation verification used Microsoft Edge 159 at desktop,
+- A modern browser. Foundation verification used Microsoft Edge 159; Rules &
+  History verification used a Playwright-controlled Chromium browser at desktop,
   tablet and mobile widths.
 
 ## Installation
@@ -113,10 +138,11 @@ trunk serve
 
 Open <http://127.0.0.1:8080>. Use `trunk serve --open` to launch the browser
 automatically. `Trunk.toml` binds to `127.0.0.1:8080` and watches `src`,
-`crates/chess-core/src`, `styles`, `assets` and `index.html`.
+`crates/chess-core/src`, `styles`, `assets`, `index.html`, `LICENSE` and
+`THIRD_PARTY_NOTICES.md`.
 
 The app is client-only: there is no API server, database, account system or
-environment file to configure.
+environment file to configure. Games live in memory only and are lost on reload.
 
 ## Testing and Verification
 
@@ -126,17 +152,25 @@ Run the standard checks from the repository root:
 cargo fmt --all -- --check
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
+$env:RUSTDOCFLAGS = "-D warnings"
 cargo doc --workspace --no-deps
 trunk build
+trunk build --release
 ```
 
-At the end of the foundation milestone, `cargo test --workspace` reports
-**11 passed, 0 failed** (5 integration asset tests and 6 core unit tests).
-Browser verification against `trunk serve` covers desktop, tablet and mobile
-layouts: 64 squares, 32 pieces, 12 unique piece SVGs, no broken images, no
-remote requests, loaded fonts, no horizontal overflow, correct side-panel
-placement and an uncropped `Untitled.png`. The manual checklist and test
-categories are documented in [`docs/TESTING.md`](docs/TESTING.md).
+At the Rules & History milestone, `cargo test --workspace` reports
+**47 passed, 0 failed**: 10 app unit tests (8 `PlayState` controller tests and 2
+board keyboard/roving-tabindex helper tests), 6 asset/license integration
+tests, 6 core unit tests, 12 rules integration tests, 13 history/draw
+integration tests and 0 doc tests. Browser verification against a local static
+server covers desktop 1440 × 1100, tablet 820 × 1100, mobile 390 × 844 and
+minimum-width 320 × 844: single-Tab-stop board focus order, arrow-key focus
+and active-tab-stop movement, Enter/Space activation, focus restoration after
+Escape/Cancel in the promotion modal, promotion selection, checkmate king
+highlighting, read-only review, takeback confirmation/unrated marking,
+new-game reset, threefold draw claim, About & licenses modal open/Escape/close,
+and no horizontal overflow. The manual checklist and test categories are
+documented in [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Production Build
 
@@ -146,9 +180,10 @@ trunk build --release
 
 Trunk compiles the Rust browser binary for `wasm32-unknown-unknown` in release
 mode and writes a static site to `dist/`, including hashed Wasm, JavaScript and
-CSS bundles plus copied files under `dist/assets/`. Serve the contents of
-`dist/` from a static host at the site root; there is no server-side runtime.
-`dist/` and `target/` are generated and ignored by Git.
+CSS bundles, copied assets under `dist/assets/`, and copied `LICENSE` and
+`THIRD_PARTY_NOTICES.md` files. Serve the contents of `dist/` from a static host
+at the site root; there is no server-side runtime. `dist/` and `target/` are
+generated and ignored by Git.
 
 ## Documentation
 
@@ -167,6 +202,7 @@ CSS bundles plus copied files under `dist/assets/`. Serve the contents of
 Rust API documentation can be generated locally with:
 
 ```powershell
+$env:RUSTDOCFLAGS = "-D warnings"
 cargo doc --workspace --no-deps
 cargo doc --workspace --no-deps --open
 ```
@@ -178,14 +214,14 @@ crow coach, favicon and inline UI icons) are released under the **GNU General
 Public License, version 3 or later (GPL-3.0-or-later)**, copyright 2026 Moeid
 Ghiady; see [`LICENSE`](LICENSE) for the full license text and notice.
 Third-party dependencies and assets are **not** relicensed and remain under
-their own licenses — including the Sahne chess-piece SVGs (MIT No Attribution)
-and the Fredoka and Nunito fonts (SIL Open Font License 1.1). Their sources,
-versions/commits, licenses and attribution requirements are listed in
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), with license texts stored
-beside the asset files.
-
-`shakmaty` is not a dependency yet, but GPL-3.0-or-later aligns the project with
-its planned use in the rules and history milestone.
+their own licenses — including `shakmaty` 0.31.0 (GPL-3.0-or-later), the Sahne
+chess-piece SVGs (MIT No Attribution) and the Fredoka and Nunito fonts (SIL
+Open Font License 1.1). Their sources, versions/commits, licenses and
+attribution requirements are listed in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), with asset license texts
+stored beside the asset files. The canonical `LICENSE` and
+`THIRD_PARTY_NOTICES.md` are also embedded in the in-app About & licenses
+dialog.
 
 The supplied `assets/Untitled.png` analysis image is **excluded** from the
 project's GPL-3.0-or-later license; ownership and licensing are unchanged. See

@@ -9,6 +9,41 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## [Unreleased]
 
+### Added
+
+- Rules & History milestone: `shakmaty 0.31.0` in `caw-and-check-core` provides
+  legal standard-chess moves, captures, castling, en passant, Q/R/B/N
+  promotions, check/checkmate/stalemate, SAN and FEN. The app crate consumes
+  only core types and never depends on Shakmaty directly.
+- Accessible interactive board rendered as a labelled grid with a single-Tab-stop
+  roving `tabindex`: arrow keys move focus and update the active square,
+  Enter/Space activate the focused square, and active focus stays consistent
+  across moves, review navigation, promotion handling and new-game resets.
+  Squares expose selected/legal-target/capture/last-move/check states, with the
+  checked king highlighted for both ongoing check and checkmate, and historical
+  positions remain read-only. Pawn promotion uses a focus-managed native
+  `<dialog>` with an accessible name and description, Q/R/B/N choices (reusing
+  Sahne SVGs through `Piece::asset_path`), focus containment, Escape/Cancel
+  cancellation without playing the move, and focus restoration to the board
+  destination.
+- Live game history with one immutable snapshot per ply, SAN move list,
+  first/previous/next/latest navigation, clickable move-list entries and a
+  read-only FEN panel. The review cursor is separate from live state.
+- Draw handling: stalemate, Shakmaty's insufficient-material test, fivefold
+  repetition and the 75-move rule end the game automatically; threefold
+  repetition and the 50-move rule are claimable in the current position;
+  checkmate takes precedence over the 75-move rule. Intended-move draw claims
+  and complete dead-position detection remain out of scope.
+- Explicit takeback and new-game confirmations. Takeback truncates live
+  history, clears any claimed draw and marks the game `unrated_practice`; new
+  game resets the board, history and flag.
+- Accessible native `<dialog>` About & licenses, confirmation and promotion
+  dialogs; the canonical `LICENSE` and `THIRD_PARTY_NOTICES.md` are embedded and
+  copied to `dist/`.
+- Native tests for rules (including perft positions), history, draws,
+  takebacks, review, the `PlayState` controller, board roving-tabindex and
+  arrow-key helpers, and license/asset integration; ADR-0006 and ADR-0007.
+
 ### Changed
 
 - Relicensed original Caw & Check code, documentation and original artwork
@@ -17,8 +52,16 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
   GPL-3.0 text and project notice are now in `LICENSE`, and Cargo metadata
   declares `GPL-3.0-or-later`. Third-party components remain under their own
   licenses (including MIT-0 chess pieces and SIL OFL 1.1 fonts);
-  `assets/Untitled.png` remains excluded from the project's license. `shakmaty`
-  is still not a dependency and no Rules & History code has been added.
+  `assets/Untitled.png` remains excluded from the project's license. At that
+  relicensing checkpoint `shakmaty` was not yet a dependency and no Rules &
+  History code had been added.
+- Replaced the static `BoardPreview` and placeholder move/replay controls with
+  the interactive board, real move history, review navigation, game status and
+  local-practice actions. Player strips now show local play roles and turn
+  state instead of preview stats; Learn and Review navigation remain disabled.
+- `THIRD_PARTY_NOTICES.md` inventory regenerated from `cargo metadata`: 191
+  third-party Rust packages (up from 180), adding Shakmaty and its 10 new
+  transitive packages.
 
 ## [0.1.0] - 2026-12-23
 

@@ -11,10 +11,9 @@
 Caw & Check is published as a public open-source repository. The project needs
 clear reuse terms for contributors and users that are consistent with:
 
-- the planned use of [`shakmaty`](https://github.com/niklasf/shakmaty) for chess
-  rules and history in a later milestone, which is licensed
-  GPL-3.0-or-later (`shakmaty` is **not** a dependency yet, and no Rules &
-  History code has been added);
+- the use of [`shakmaty`](https://github.com/niklasf/shakmaty) `0.31.0` for
+  chess rules and history in `caw-and-check-core`, which is licensed
+  GPL-3.0-or-later (added in the Rules & History milestone);
 - the Sahne chess-piece SVGs, licensed MIT No Attribution (MIT-0);
 - the Fredoka and Nunito fonts, licensed under SIL Open Font License 1.1;
 - the user-supplied `assets/Untitled.png`, whose ownership is unchanged by its
@@ -58,8 +57,8 @@ stay consistent.
 
 ### Positive
 
-- The project license is compatible with the planned GPL-3.0-or-later
-  `shakmaty` dependency without relying on a separate exception.
+- The project license is compatible with the GPL-3.0-or-later `shakmaty`
+  dependency without relying on a separate exception.
 - The repository has clear, consistent copyleft terms for original work and
   contribution.
 - Third-party assets and dependency licenses remain accurate and auditable.
@@ -103,4 +102,4 @@ stay consistent.
 - [`../../assets/pieces/sahne/LICENSE`](../../assets/pieces/sahne/LICENSE)
 - [`../../assets/fonts/fredoka/OFL.txt`](../../assets/fonts/fredoka/OFL.txt)
 - [`../../assets/fonts/nunito/OFL.txt`](../../assets/fonts/nunito/OFL.txt)
-- [`../ROADMAP.md`](../ROADMAP.md) — planned `shakmaty` rules/history milestone
+- [`../ROADMAP.md`](../ROADMAP.md) — milestone status and scope

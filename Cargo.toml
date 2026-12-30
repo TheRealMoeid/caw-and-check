@@ -11,6 +11,7 @@ license = "GPL-3.0-or-later"
 caw-and-check-core = { path = "crates/chess-core" }
 console_error_panic_hook = "0.1.7"
 leptos = { version = "0.8.23", features = ["csr"] }
+shakmaty = "0.31.0"
 
 [package]
 name = "caw-and-check"
