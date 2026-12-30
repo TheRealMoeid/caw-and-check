@@ -4,12 +4,15 @@ Thanks for helping Caw & Check become a better chess learning game. This guide
 covers the development environment, project conventions, testing expectations
 and contribution workflow.
 
-The project is currently at its **Rules & History milestone**: a two-sided
-local practice board with legal moves, draw rules, real move history and
-read-only review. Bots, lessons, coach dialogue, progression and persistence are
-not implemented yet. Please keep proposals scoped to the current milestone
-unless an issue or maintainer discussion says otherwise. See
-[`docs/ROADMAP.md`](docs/ROADMAP.md).
+The project is currently at its **Engine Core milestone** on `feat/engine-core`
+(pending review; Rules & History is merged into `feature/foundation`): a
+two-sided local practice board with legal moves, draw rules, real move history
+and read-only review, plus a pure-Rust baseline engine and versioned protocol
+crate that are **not yet wired to the browser**. There is no browser engine
+worker, computer-opponent UI, numbered 30-level ladder, profile calibration,
+lessons, coach dialogue, progression or persistence yet. Please keep proposals
+scoped to the current milestone unless an issue or maintainer discussion says
+otherwise. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Development Setup
 
@@ -83,6 +86,42 @@ file for the application.
 - No feature may claim to be implemented in UI copy or documentation before it
   works. Preview-only content must be clearly labelled.
 
+### Engine, Protocol and Profiles
+
+- `caw-and-check-core` remains the **only** rules implementation. The engine
+  crate must use core positions/moves/status and must never introduce a second
+  move generator or independent draw/legality rules.
+- `caw-and-check-engine-protocol` contains plain serializable identifiers,
+  limits, requests, results, diagnostics, scores, stop reasons and errors only.
+  It must not depend on rules, search, Leptos/DOM/browser APIs or character
+  data. Bump `PROTOCOL_VERSION` deliberately when the wire contract changes.
+- Keep `LevelId` (validated `1..=30`) separate from `ProfileId`; the profile
+  registry contains only implemented profiles. The built-in baseline is
+  unnumbered (`preview-baseline`). Do not add placeholder profiles or claim a
+  numbered ladder/calibration exists before it is implemented and tested.
+- `caw-and-check-engine` is pure Rust: no Leptos, DOM, browser-only APIs,
+  threads or character knowledge. Use the injected `Clock`/`CancellationToken`
+  traits so behavior is testable deterministically; native-only code (such as
+  `SystemClock`) must stay behind target gating so the protocol and engine
+  libraries keep compiling for `wasm32-unknown-unknown`.
+- Keep memory bounds explicit (fixed transposition table, default 4 MiB) and
+  preserve legal fallback/structured errors under all limits and cancellation.
+- The browser app consumes the protocol only; future browser execution is
+  planned as a lazy-loaded Wasm engine in a Web Worker with **no main-thread
+  fallback**. Do not add worker/computer-opponent code outside the approved
+  `feat/engine-browser` milestone.
+- RustyNNUE is research/reference only and must not be integrated without a new
+  approved decision. Other engines are design references or offline calibration
+  anchors, not the project kernel; keep the protocol/kernel boundary
+  replaceable.
+- Product direction: **30 distinct difficulty profiles**, with Level 30 as a
+  long-term genuine Grandmaster-level challenge ambition; one crow coach,
+  **Rook**, is planned initially, and character identity stays independent of
+  engine profiles/strength. Any Caw rating is an internal calibration
+  hypothesis only and must never be displayed as a verified or FIDE rating.
+- Update [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and the relevant ADR
+  when dependencies, protocol boundaries or engine architecture change.
+
 ### CSS and Accessibility
 
 - Style with the design tokens in `styles/main.css` (`--ink`, `--teal`,
@@ -120,19 +159,30 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 $env:RUSTDOCFLAGS = "-D warnings"
 cargo doc --workspace --no-deps
+cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib
 trunk build
 trunk build --release
 ```
 
-- `cargo test --workspace` runs app `PlayState` unit tests, core unit and
-  rules/history integration tests, and asset/license integration tests.
+- `cargo test --workspace` currently reports **81 tests** (Engine Core
+  milestone): app `PlayState`/board unit tests, core unit and rules/history
+  integration tests, asset/license integration tests, protocol tests, engine
+  unit tests and engine integration tests.
+- Engine/protocol changes must also pass the `wasm32-unknown-unknown` library
+  check above. `cargo run --release -p caw-and-check-engine --bin engine-bench`
+  is an optional native development benchmark, not a correctness gate; record
+  hardware and command-line flags with any benchmark numbers.
 - `cargo clippy` must pass with `-D warnings`; `cargo doc` must succeed with
   warnings treated as errors.
 - `cargo fmt --all -- --check` must report no diff.
 - Changes affecting the browser shell must also pass `trunk build --release`
   and the manual browser verification checklist in
   [`docs/TESTING.md`](docs/TESTING.md), including desktop, tablet and mobile
-  widths. Record the exact interactive scenarios verified.
+  widths. Record the exact interactive scenarios verified. The planned
+  browser-worker milestone will add dev-only Playwright tests covering Chrome,
+  Edge, Firefox and Android Chrome, with exact model/RAM/Android build/Chrome
+  version/thermal/battery conditions recorded for the first Android reference
+  device (Samsung Galaxy A52s 5G).
 - Add tests for new pure logic and regression tests for bug fixes. If a change
   cannot be tested automatically yet, state the manual verification performed
   in the pull request.

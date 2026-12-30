@@ -284,6 +284,15 @@ impl Game {
         }
     }
 
+    /// Every position of the live game in chronological order.
+    ///
+    /// The iterator yields the initial position first, then the position after
+    /// each recorded move, ending with the live position. Search uses it to
+    /// seed repetition detection without exposing the private occurrence map.
+    pub fn positions(&self) -> impl Iterator<Item = &Position> {
+        std::iter::once(&self.initial).chain(self.records.iter().map(|record| &record.position))
+    }
+
     /// The move record that reached `ply` (`ply >= 1`).
     pub fn record_at(&self, ply: usize) -> Option<&MoveRecord> {
         ply.checked_sub(1).and_then(|index| self.records.get(index))

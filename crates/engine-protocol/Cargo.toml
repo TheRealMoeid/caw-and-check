@@ -1,0 +1,13 @@
+[package]
+name = "caw-and-check-engine-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Versioned, serializable request and result types for the Caw & Check engine"
+publish = false
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

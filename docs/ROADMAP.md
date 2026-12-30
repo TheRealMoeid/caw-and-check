@@ -33,12 +33,10 @@ Delivered the responsive visual foundation and its documentation:
   tablet and mobile widths.
 - Complete foundation documentation set, ADRs and public GitHub repository.
 
-## Current
+### Rules & History milestone — merged 2026-12-30
 
-### Rules & History milestone (`feat/rules-history`, pending review)
-
-Implemented, verified and documented on `feat/rules-history`, targeting
-`feature/foundation`; not yet merged. Delivered:
+Merged from `feat/rules-history` into `feature/foundation` (PR #2, merge
+commit `507bca9`). Delivered:
 
 - `shakmaty 0.31.0` in `caw-and-check-core` for legal moves, captures,
   castling, en passant, Q/R/B/N promotions, check/checkmate/stalemate, SAN and
@@ -58,44 +56,91 @@ Implemented, verified and documented on `feat/rules-history`, targeting
   clears a claimed draw and marks the game unrated practice.
 - About & licenses native dialog with embedded/copied canonical `LICENSE` and
   `THIRD_PARTY_NOTICES.md`.
-- Native tests (47 total at verification, including board roving-tabindex/
-  arrow-key helpers, active-focus tracking, promotion cancellation focus
-  restoration and check/checkmate king highlighting), strict Rustdoc/Clippy
-  checks, debug/release Trunk builds, browser checks at desktop/tablet/mobile
-  widths down to 320 px and documentation updates including ADR-0006 and
-  ADR-0007.
+- Native tests (47 total at verification), strict Rustdoc/Clippy checks,
+  debug/release Trunk builds, browser checks at desktop/tablet/mobile widths
+  down to 320 px and documentation updates including ADR-0006 and ADR-0007.
 
-Out of scope for this milestone: bot search, calibration, clocks, lessons,
-dialogue, progression, persistence and accounts.
+## Current
+
+### Engine Core milestone (`feat/engine-core`, pending review)
+
+Implemented, verified and documented on `feat/engine-core`, targeting
+`feature/foundation`; not yet merged and not wired to the UI. Delivered:
+
+- `caw-and-check-core` engine-support APIs without changing rules semantics:
+  fixed-capacity `MoveList` (`arrayvec`, max 271), `Position::legal_moves_list`,
+  `Position::pieces`, Zobrist `Position::position_key` (legal en passant only),
+  `Position::play_generated` and `Game::positions`.
+- `caw-and-check-engine-protocol` v1: plain serializable `SearchRequest`,
+  `SearchResponse`, `SearchResult`, diagnostics, stop reasons, scores, errors,
+  validated `LevelId` (`1..=30`) separate from validated `ProfileId`, and
+  request/generation/game/ply correlation for stale-result rejection.
+- `caw-and-check-engine`: pure-Rust baseline using only core as its rules
+  source — iterative-deepening alpha-beta/PVS, quiescence with check evasions,
+  fixed 4 MiB transposition table, move ordering, classical tapered evaluation,
+  repetition/move-count draw awareness, limits/cancellation and a legal
+  fallback move. Registry contains only the unnumbered `preview-baseline`
+  profile.
+- Native unit and integration tests, a native release benchmark, Wasm library
+  compilation checks and ADR-0008. RustyNNUE remains research/reference only and
+  is not integrated.
+- Explicitly **not** in this milestone: 30-level ladder, profile calibration,
+  coach/character work, browser worker, computer-opponent UI, books, tablebases,
+  NNUE, threads or advanced pruning.
+
+Lessons, persistence and accounts remain future milestones and are not part of
+either engine PR.
 
 ## Planned
 
 The following sequence is tentative and requires explicit approval before each
 milestone starts. None of these features exists in the codebase today.
 
-### 1. Custom bot engine and calibrated opponent ladder
+### 1. Browser engine worker and preview computer opponent (`feat/engine-browser`)
 
-- Implement a custom engine and `SkillProfile`/`BotId` tiers from 100 to 1500.
-- Design human-like behavioral difficulty profiles; calibrate beyond
+Next approved PR, targeting `feature/foundation`; not started.
+
+- Worker-only execution: lazy-loaded Wasm engine in a Web Worker, with no
+  main-thread fallback. Default deployment does not require COOP/COEP or
+  SharedArrayBuffer; termination cancels external work, stale results are
+  rejected, and memory use stays within fixed bounds.
+- Preview computer mode: human White, computer Black, explicitly unnumbered /
+  no rating and no ladder position; local practice remains the default mode.
+- Define pair-takeback semantics for player/computer moves.
+- Dev-only Playwright browser tests; support Chrome, Edge, Firefox and Android
+  Chrome. The Samsung Galaxy A52s 5G is the first Android reference device, with
+  exact model, RAM, Android build, Chrome version, thermal and battery
+  conditions recorded; do not claim low-end support from it alone.
+
+### 2. 30-level difficulty ladder and calibration
+
+- Implement 30 distinct difficulty profiles mapped to `LevelId 1..=30`;
+  Level 30 carries the long-term ambition of a genuine Grandmaster-level
+  challenge.
+- Design human-like behavioral difficulty profiles and calibrate beyond
   bot-vs-bot play as defined in the approved calibration approach.
+- Treat any Caw rating as an internal calibration hypothesis only; never display
+  it as a verified rating or FIDE rating.
 - Keep engine strength independent from coach character identity.
-- Add perft/regression, strength-tier and performance tests.
+- Add perft/regression, strength-tier and performance tests; keep the kernel
+  boundary replaceable behind the protocol.
 
-*Depends on the completed rules/history foundation.*
+*Depends on the completed Engine Core milestone and the browser-worker
+integration.*
 
-### 2. Coach domain and dialogue system
+### 3. Coach domain and dialogue system
 
 - Introduce typed coach events and already-classified chess facts.
-- Build dialogue selection and Rook's voice for reactions/lessons; the coach
-  never chooses legal moves or changes evaluations.
-- Keep coach identity separate from engine tier; all initial tiers map to Rook.
+- Build dialogue selection and Rook's voice for reactions/lessons; one crow coach
+  initially, with character identity independent of engine profiles/strength.
+- The coach never chooses legal moves or changes evaluations.
 - Support later roster mapping for additional characters without engine
   changes.
 
 *Depends on the completed rules/history foundation; integrates with engine
 events.*
 
-### 3. Lessons, practice and progression
+### 4. Lessons, practice and progression
 
 - Interactive bite-sized lessons and adaptive practice.
 - Player progress, XP, streak and rating behavior with optional browser-local
@@ -105,11 +150,11 @@ events.*
 
 *Depends on rules/history, engine and coach milestones.*
 
-### 4. Release hardening (candidate)
+### 5. Release hardening (candidate)
 
 - Performance and bundle-size review, broader browser verification and
   accessibility audit.
-- Automated browser test harness if it can be maintained cleanly.
+- Automated browser test harness.
 - Public deployment instructions and versioned release packaging.
 
 ## Blocked

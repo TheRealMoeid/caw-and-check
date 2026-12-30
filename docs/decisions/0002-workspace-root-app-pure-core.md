@@ -1,6 +1,6 @@
 # ADR-0002: Workspace Root Application Plus Pure Core Crate
 
-- **Status:** Accepted
+- **Status:** Accepted (core dependency set later extended by ADR-0006; engine/protocol workspace crates added by ADR-0008)
 - **Date:** 2026-12-22
 - **Deciders:** Project owner
 

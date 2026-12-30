@@ -7,4 +7,5 @@ description = "Pure-Rust domain primitives for Caw & Check"
 publish = false
 
 [dependencies]
+arrayvec.workspace = true
 shakmaty.workspace = true

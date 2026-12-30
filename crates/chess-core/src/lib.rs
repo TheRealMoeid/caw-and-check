@@ -9,7 +9,10 @@
 //! - live games, recorded history and draw handling in [`game`];
 //! - read-only history navigation in [`review`].
 //!
-//! Bot profiles, engine search, lessons and coach dialogue are not implemented.
+//! Engine-supporting APIs (fixed-capacity move lists, piece iteration, Zobrist
+//! keys and generated-move application) live beside the rules in [`position`]
+//! and [`game`]. Bot profiles, engine search, lessons and coach dialogue are
+//! separate crates or later milestones, not part of this crate.
 
 #![warn(missing_docs)]
 

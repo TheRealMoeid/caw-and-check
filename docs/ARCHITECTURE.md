@@ -1,17 +1,23 @@
 # Architecture
 
-This document describes the architecture that exists **today** at the Rules &
-History milestone and separates it clearly from design contracts for later
-milestones. For file-level detail see [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md);
-for major decisions see the [ADRs](decisions/README.md).
+This document describes the architecture that exists **today** at the Engine
+Core milestone (Rules & History merged into `feature/foundation`; Engine Core
+implemented on `feat/engine-core`, pending review) and separates it clearly
+from design contracts for later milestones. For file-level detail see
+[`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md); for major decisions see the
+[ADRs](decisions/README.md).
 
 ## Scope Today
 
 Caw & Check is a client-only Rust/Leptos/WebAssembly application. The Rules &
-History milestone provides:
+History milestone provides a working local board, and the Engine Core milestone
+adds a pure-Rust engine and protocol crates that are not yet wired to the
+browser UI:
 
-- a Cargo workspace with a browser app (`caw-and-check`) and a pure domain
-  crate (`caw-and-check-core`);
+- a Cargo workspace with a browser app (`caw-and-check`), a pure domain crate
+  (`caw-and-check-core`), a plain serializable protocol crate
+  (`caw-and-check-engine-protocol`) and a pure-Rust baseline engine
+  (`caw-and-check-engine`);
 - a responsive play screen with interactive legal chess for two local players;
 - legal-move highlighting, captures, castling, en passant and a focus-managed
   Q/R/B/N promotion dialog using native `<dialog>`;
@@ -27,13 +33,26 @@ History milestone provides:
   `dist/`;
 - the vendored Sahne chess-piece SVGs behind a piece-set mapping, the supplied
   `Untitled.png` analysis reference image and the original Rook crow artwork;
-- native tests for rules, history, draws, review, the UI play controller and
-  vendored assets/licensing files;
-- this documentation set.
+- a pure-Rust baseline engine core: iterative-deepening alpha-beta/PVS,
+  quiescence with check evasions, a fixed 4 MiB transposition table, move
+  ordering, classical tapered evaluation, explicit limits/cancellation and a
+  legal fallback move, using core as its only rules source;
+- a versioned protocol (`PROTOCOL_VERSION = 1`) with plain serializable
+  requests, responses, diagnostics, errors, stop reasons, validated
+  `LevelId 1..=30` separate from `ProfileId`, and correlation fields for stale
+  result rejection;
+- an engine profile registry containing only the unnumbered `preview-baseline`
+  profile, with no character/coach data and no 30-level ladder;
+- native tests for rules, history, draws, review, the UI play controller,
+  engine core, protocol and vendored assets/licensing files, plus a native
+  benchmark binary;
+- this documentation set, including ADR-0008.
 
-It deliberately does **not** contain a bot or engine search, calibration, lesson
-content, coach dialogue, clocks, XP/streak/rating progression, persistence or a
-backend. Those are separate milestones; see [`ROADMAP.md`](ROADMAP.md).
+It deliberately does **not** yet contain a browser worker or computer-opponent
+UI, numbered 30-level ladder, profile calibration, lesson content, coach
+dialogue, clocks, XP/streak/rating progression, persistence or a backend. Those
+are separate milestones; see [`ROADMAP.md`](ROADMAP.md). RustyNNUE is
+research/reference only and is not integrated.
 
 ## Principles
 
@@ -144,10 +163,14 @@ PlayState (src/play.rs)
 | Unit | Path | Responsibility | Depends on |
 | --- | --- | --- | --- |
 | `caw-and-check` (workspace root) | `Cargo.toml`, `src/` | Browser binary/library, Leptos views, `PlayState`, CSS and asset integration; root of the Cargo workspace and Trunk entry point | `caw-and-check-core`, `leptos`, `console_error_panic_hook` |
-| `caw-and-check-core` | `crates/chess-core/` | Pure-Rust piece identity and asset mapping, standard chess positions/moves/SAN/FEN, live games/history/draws, and review cursor | `shakmaty` |
+| `caw-and-check-core` | `crates/chess-core/` | Pure-Rust piece identity and asset mapping, standard chess positions/moves/SAN/FEN, live games/history/draws, review cursor, and engine-supporting move-list/key/piece APIs | `shakmaty`, `arrayvec` |
+| `caw-and-check-engine-protocol` | `crates/engine-protocol/` | Versioned plain serializable engine requests, responses, diagnostics, limits, scores, errors, stop reasons, `LevelId` and `ProfileId`; no rules, search or character data | `serde` (`serde_json` in tests) |
+| `caw-and-check-engine` | `crates/engine/` | Pure-Rust baseline search/evaluation, fixed transposition table, profile registry, injectable clock/cancellation and native benchmark binary | `caw-and-check-core`, `caw-and-check-engine-protocol` |
 
-There are no empty placeholder crates. Future crates (engine, curriculum,
-coach) will be added only when their first real functionality arrives.
+The browser app does not depend on the engine or protocol crates yet; wiring a
+lazy Wasm worker and preview computer mode is the subsequent
+`feat/engine-browser` milestone. Future crates (curriculum, coach) will be added
+only when their first real functionality arrives.
 
 ## Important Dependencies
 
@@ -156,7 +179,12 @@ coach) will be added only when their first real functionality arrives.
 | [`leptos`](https://github.com/leptos-rs/leptos) | `0.8.23` (`csr` feature) | Reactive UI framework compiled to WebAssembly | MIT |
 | [`console_error_panic_hook`](https://github.com/rustwasm/console_error_panic_hook) | `0.1.7` | Routes Rust panics to the browser console | MIT OR Apache-2.0 |
 | [`shakmaty`](https://github.com/niklasf/shakmaty) | `0.31.0` | Standard chess rules, legal moves, SAN/FEN, FIDE-aware position equality and draw primitives; declared only by `caw-and-check-core` | GPL-3.0-or-later |
-| [`caw-and-check-core`](../crates/chess-core/Cargo.toml) | workspace `0.1.0` | Local pure-Rust domain crate | GPL-3.0-or-later |
+| [`arrayvec`](https://github.com/bluss/arrayvec) | `0.7.9` | Fixed-capacity `MoveList` storage in `caw-and-check-core` | MIT OR Apache-2.0 |
+| [`serde`](https://github.com/serde-rs/serde) | `1.0.230` (`derive`) | Serialization derives for engine protocol types | MIT OR Apache-2.0 |
+| [`serde_json`](https://github.com/serde-rs/json) | `1.0.157` | Protocol round-trip tests only (dev-dependency) | MIT OR Apache-2.0 |
+| [`caw-and-check-core`](../crates/chess-core/Cargo.toml) | workspace `0.1.0` | Local pure-Rust domain/rules crate | GPL-3.0-or-later |
+| [`caw-and-check-engine-protocol`](../crates/engine-protocol/Cargo.toml) | workspace `0.1.0` | Local plain data contract between app and engine | GPL-3.0-or-later |
+| [`caw-and-check-engine`](../crates/engine/Cargo.toml) | workspace `0.1.0` | Local pure-Rust baseline engine implementation | GPL-3.0-or-later |
 
 Build tooling: Rust 1.100.1 with the `wasm32-unknown-unknown` target and Trunk
 0.22.3. Trunk runs `cargo build --target wasm32-unknown-unknown`, invokes
@@ -165,8 +193,11 @@ Build tooling: Rust 1.100.1 with the `wasm32-unknown-unknown` target and Trunk
 full third-party notices are in
 [`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 
-No chess engine, probability model, persistence library or router is present.
-The app crate has no direct `shakmaty` dependency.
+No probability model, persistence library or router is present. The engine and
+protocol crates are pure libraries compiled natively and checked for
+`wasm32-unknown-unknown`; no browser worker or runtime binding exists yet. The
+app crate has no direct `shakmaty`, engine or protocol dependency today.
+RustyNNUE is not a dependency.
 
 ## Rules, History and Draw Semantics
 
@@ -221,6 +252,71 @@ Detailed reasoning is in
 [ADR-0006](decisions/0006-shakmaty-rules-and-draws.md) and
 [ADR-0007](decisions/0007-history-review-takeback.md).
 
+## Engine Core Architecture (Not Yet Wired to the Browser)
+
+The Engine Core milestone adds two pure crates behind a replaceable boundary:
+
+```text
+future app / worker UI  ──►  caw-and-check-engine-protocol  ◄──  caw-and-check-engine
+(not yet connected)          (plain serde types, v1)             (search, eval, TT, profiles)
+                                                                          │
+                                                                          ▼
+                                                                 caw-and-check-core
+                                                                 (Shakmaty rules only)
+```
+
+- **Protocol (`crates/engine-protocol`):** `SearchRequest` carries protocol
+  version, request id, generation, game id, live ply, current FEN, history
+  Zobrist keys (chronological, non-empty, ending at the root position),
+  `ProfileId`, optional limit overrides and an optional seed. `SearchResponse`
+  echoes protocol version, request id, generation, game id and ply, then holds
+  either a `SearchResult` or a structured `EngineError`. `PROTOCOL_VERSION = 1`.
+  `LevelId` validates `1..=30`; `ProfileId` validates lowercase ids of up to 64
+  characters; `MAX_SEARCH_DEPTH = 32` is an abuse/stack bound. `SearchStopReason`,
+  `Score` (`Centipawns` or `Mate`), `SearchDiagnostics` and `EngineErrorCode`
+  are serializable. There are no rules or character types in this crate.
+- **Core support APIs:** `MoveList` (fixed capacity 271, `arrayvec`-backed),
+  `Position::legal_moves_list`, `Position::pieces`,
+  `Position::is_insufficient_material`, Zobrist `Position::position_key`
+  (`Zobrist64`, `EnPassantMode::Legal`), `Position::play_generated` (release
+  unchecked; debug-asserted legal; caller must use a move generated for that
+  exact position) and `Game::positions`. Rules semantics remain those of
+  `caw-and-check-core`/Shakmaty.
+- **Engine (`crates/engine`):** depends only on core and protocol. Search
+  validates the protocol version, FEN and history key before resolving limits
+  against the selected profile, then runs iterative-deepening alpha-beta/PVS
+  with quiescence (including check evasions), a fixed power-of-two
+  transposition table (4 MiB default; full-key checked, generation-tagged,
+  halfmove-matched; draw-affected results not cached), MVV-LVA/killer/history
+  ordering and a classical tapered evaluation (material, mirrored piece-square
+  tables, bishop pair, doubled/isolated pawns, tempo). `Clock` and
+  `CancellationToken` are injected traits; `SystemClock` is native-only so the
+  engine and protocol libraries compile for `wasm32-unknown-unknown`.
+- **Draw/terminal policy:** inside search, threefold repetition or halfmove
+  clock ≥ 100 is treated as a draw unless the side to move is in check with no
+  legal escape (checkmate precedence). At the root, no legal move, insufficient
+  material, halfmove clock ≥ 150 or fivefold repetition is terminal and returns
+  no move. Claimable draws at the root are not terminal. The search scores
+  checkmate relative to root ply and reports `Mate` moves from the root side's
+  point of view.
+- **Limits and fallback:** maximum depth, maximum nodes, soft time (between
+  iterations), hard time (inside search) and cooperative cancellation are
+  enforced. Zero budgets or early cancellation return the deterministic first
+  legal move with a matching stop reason. The node limit is never exceeded.
+  Invalid requests return structured error responses without panicking.
+- **Profiles:** the built-in registry contains only the unnumbered
+  `preview-baseline` profile (`max_depth 8`, `max_nodes 1,500,000`,
+  `soft_time_ms 400`, `hard_time_ms 1,200`). Request limits override profile
+  defaults; explicit zeros are real zero budgets. There is no 30-level ladder,
+  no character data and no rating field. RustyNNUE remains research/reference
+  only and is not integrated.
+- **Performance snapshot:** native release benchmarks at depth 6 completed all
+  six sample positions in roughly 1–322 ms (about 1.0–2.0M nodes/second on the
+  recorded machine); depth 7 kiwipete took about 1.6 s / 2.39M nodes. WebAssembly
+  compilation is verified, but browser runtime speed is not yet measured. See
+  [ADR-0008](decisions/0008-engine-core-protocol-and-profile-boundaries.md) for
+  the full table and caveats.
+
 ## Build and Asset Pipeline
 
 1. `index.html` declares the Trunk CSS link (`styles/main.css`), a `copy-dir`
@@ -249,15 +345,20 @@ Detailed reasoning is recorded in the ADRs:
 - [ADR-0004](decisions/0004-licensing.md): GPL-3.0-or-later for original work,
   third-party exceptions and the excluded user-provided image.
 - [ADR-0005](decisions/0005-live-state-and-coach-decoupling.md): separate live
-  state from history and bot strength from coach identity. The live/review
-  separation is implemented; the bot/coach separation remains a design
-  contract.
+  state from history and bot strength from coach identity; 30-level product
+  direction and internal-only rating hypotheses. Live/review separation and
+  character-free engine profiles are implemented; roster/dialogue remain
+  design contracts.
 - [ADR-0006](decisions/0006-shakmaty-rules-and-draws.md): Shakmaty in the core
   crate for rules, FIDE-aware position equality and draws, with documented
   claim limitations.
 - [ADR-0007](decisions/0007-history-review-takeback.md): authoritative live
   `Game`, read-only `ReviewCursor`, explicit takeback/new-game confirmation and
   local-only history UI.
+- [ADR-0008](decisions/0008-engine-core-protocol-and-profile-boundaries.md):
+  custom pure-Rust baseline engine behind a versioned protocol and profile
+  boundary, core as the only rules source, replaceable kernel and RustyNNUE
+  deferred to research/reference.
 
 ### Asset identity and piece sets
 
@@ -310,8 +411,9 @@ aspect container. A native test checks its PNG signature and dimensions.
 
 ## Contracts for Future Milestones (Not Implemented)
 
-These are design agreements that guide upcoming work. No corresponding code
-exists yet beyond the static coach card and disabled navigation items.
+These are design agreements that guide upcoming work. No corresponding browser
+worker, numbered ladder, dialogue engine or UI has been implemented yet beyond
+the Engine Core protocol/engine crates and the static coach card.
 
 ### Bot strength and coach identity
 
@@ -319,17 +421,39 @@ Only one coach, Rook, is represented today — as static SVG artwork and copy.
 Future milestones will keep independent concepts:
 
 ```text
-difficulty tier (100..1500 Elo) ──► BotId / SkillProfile        (chess strength)
-roster mapping                  ──► CharacterId / CoachProfile  (voice, art, moods)
-coach events + engine facts     ──► dialogue selection          (what is said)
+difficulty level (LevelId 1..=30) ──► ProfileId / Profile        (chess strength)
+roster mapping                    ──► CharacterId / CoachProfile  (voice, art, moods)
+coach events + engine facts       ──► dialogue selection         (what is said)
 ```
 
-The engine will know a tier's search and decision profile, never the bird's
-name. The coach will receive typed, already-classified events and facts; it
-will never choose a legal move or alter an evaluation. For v1 all fifteen tiers
-are intended to map to Rook; a later roster map can associate tiers with other
-characters without changing engine code. No 15-character system, dialogue bank
-or bot profile is implemented yet.
+The engine knows a profile's search and decision configuration, never the
+bird's name; the protocol and engine crates already contain no character data.
+The coach will receive typed, already-classified events and facts; it will
+never choose a legal move or alter an evaluation. For v1 there are **30
+distinct difficulty profiles** and one crow coach, Rook, intended to map to all
+30 levels; Level 30 carries the long-term ambition of a genuine
+Grandmaster-level challenge. Any Caw rating is an internal strength hypothesis
+only and is never displayed as a verified rating or FIDE rating. A later roster
+map can associate levels with other characters without changing engine code. No
+30-level ladder, calibration suite, dialogue bank or character roster is
+implemented yet.
+
+### Browser engine worker and preview computer mode (approved next milestone)
+
+The planned `feat/engine-browser` work will connect the protocol to a
+lazy-loaded Wasm engine in a Web Worker, with **no main-thread fallback**.
+Default deployment does not require COOP/COEP or SharedArrayBuffer; external
+cancellation terminates the worker and stale responses are rejected using the
+protocol correlation fields; worker memory stays within fixed bounds
+(including the engine's fixed transposition table). The initial user-facing
+scope is a preview computer mode — human White, computer Black, unnumbered and
+without rating or ladder position, with local practice remaining the default
+mode — plus explicit pair-takeback semantics. Browser verification will use
+dev-only Playwright tests across Chrome, Edge, Firefox and Android Chrome, with
+the Samsung Galaxy A52s 5G as the first Android reference device; exact model,
+RAM, Android build, Chrome version, thermal and battery conditions must be
+recorded, and that device must not be used to claim low-end support. None of
+this worker/UI code exists yet.
 
 ### Persistence, clocks and rated play
 
@@ -341,21 +465,29 @@ takeback in local practice and resets on a new game.
 ## Testing and Verification
 
 - `cargo test --workspace` runs app `PlayState` and board keyboard/roving
-  helper unit tests, core unit tests, rules and history integration tests, and
-  asset/license integration tests.
+  helper unit tests, core unit tests, rules and history integration tests,
+  asset/license integration tests, protocol tests, engine unit tests and engine
+  integration tests (81 tests at the Engine Core milestone).
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings` and
   strict `cargo doc --workspace --no-deps` (with `RUSTDOCFLAGS="-D warnings"`)
   cover style, lints and public API documentation.
+- `cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib`
+  verifies the pure engine/protocol libraries compile without a native clock.
+- `cargo run --release -p caw-and-check-engine --bin engine-bench` records
+  native benchmark evidence; it is a development tool, not bundled.
 - `trunk build` and `trunk build --release` verify the browser bundle.
-- Manual browser verification against a local static server checks layout,
-  asset loading, fonts, offlining and interactive/accessibility states at
-  desktop, tablet and mobile widths. See [`TESTING.md`](TESTING.md) for the
-  procedure and current results.
+- Manual/scripted browser verification against a local static server checks
+  layout, asset loading, fonts, offlining and interactive/accessibility states
+  at desktop, tablet and mobile widths. The last browser pass was Rules &
+  History; Engine Core changed no UI and re-ran both Trunk builds. See
+  [`TESTING.md`](TESTING.md) for the procedure and current results.
 
 ## Known Limitations
 
-- No bot, engine, calibrated ladder, lessons, coach dialogue, clocks, XP,
-  streaks, rating or persistence.
+- The baseline engine and protocol exist as pure crates but are not connected
+  to the app: no browser worker, computer-opponent UI, numbered 30-level
+  ladder, calibration, lessons, coach dialogue, clocks, XP, streaks, rating or
+  persistence.
 - Draw claims by declared intended move are not implemented; claims are only
   for the current position via explicit UI buttons.
 - Insufficient-material detection is Shakmaty's material test, not a complete
