@@ -7,9 +7,12 @@
 
 use std::fmt;
 use std::hash::{Hash, Hasher};
+use std::ops::Deref;
 
+use arrayvec::ArrayVec;
 use shakmaty::fen::Fen;
 use shakmaty::san::SanPlus;
+use shakmaty::zobrist::Zobrist64;
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _, Role, Square as ShakmatySquare};
 
 use crate::pieces::{Color, Piece, PieceKind};
@@ -67,6 +70,12 @@ impl Square {
     /// Zero-based rank index (`0` for rank 1, `7` for rank 8).
     pub const fn rank(self) -> u8 {
         self.0 / 8
+    }
+
+    /// Zero-based square index (`0` for `a1`, `63` for `h8`), equal to
+    /// `rank * 8 + file`.
+    pub const fn index(self) -> u8 {
+        self.0
     }
 
     fn to_shakmaty(self) -> ShakmatySquare {
@@ -134,6 +143,77 @@ impl Move {
     /// Whether this move promotes a pawn.
     pub const fn is_promotion(self) -> bool {
         self.inner.is_promotion()
+    }
+}
+
+/// Maximum number of moves a legal-move list can hold.
+///
+/// This is Shakmaty's proven upper bound for standard chess. Engine search can
+/// keep legal moves on the stack without allocating.
+pub const MAX_LEGAL_MOVES: usize = 271;
+
+/// A fixed-capacity list of legal moves generated for one position.
+///
+/// This is the allocation-free counterpart of [`Position::legal_moves`]. The
+/// underlying capacity is an implementation detail; callers see an ordinary
+/// slice of [`Move`] values through `Deref` and `IntoIterator`.
+#[derive(Clone, Debug, Default)]
+pub struct MoveList {
+    inner: ArrayVec<Move, MAX_LEGAL_MOVES>,
+}
+
+impl MoveList {
+    /// Number of legal moves in the list.
+    pub fn len(&self) -> usize {
+        self.inner.len()
+    }
+
+    /// Whether the list is empty (the position is terminal).
+    pub fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+
+    /// The moves as a slice.
+    pub fn as_slice(&self) -> &[Move] {
+        self.inner.as_slice()
+    }
+
+    /// Iterates over the moves.
+    pub fn iter(&self) -> std::slice::Iter<'_, Move> {
+        self.inner.iter()
+    }
+
+    fn from_shakmaty(moves: shakmaty::MoveList, side: shakmaty::Color) -> Self {
+        let mut inner = ArrayVec::new();
+        for mv in moves {
+            // Capacity equals Shakmaty's proven upper bound; failing to push
+            // means that invariant no longer holds and truncating the list
+            // would silently corrupt legal-move generation.
+            if inner.try_push(wrap_move(mv, side)).is_err() {
+                panic!(
+                    "legal move list exceeded MAX_LEGAL_MOVES ({MAX_LEGAL_MOVES}); \
+                     Shakmaty move-list capacity invariant violated"
+                );
+            }
+        }
+        Self { inner }
+    }
+}
+
+impl Deref for MoveList {
+    type Target = [Move];
+
+    fn deref(&self) -> &Self::Target {
+        self.as_slice()
+    }
+}
+
+impl<'a> IntoIterator for &'a MoveList {
+    type Item = &'a Move;
+    type IntoIter = std::slice::Iter<'a, Move>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
     }
 }
 
@@ -276,6 +356,15 @@ impl Position {
         self.inner.is_check()
     }
 
+    /// Whether neither side can possibly checkmate the other with the current
+    /// material, using Shakmaty's standard insufficient-material rule.
+    ///
+    /// Like [`PositionStatus::InsufficientMaterial`], this is a material
+    /// guarantee rather than a general dead-position solver.
+    pub fn is_insufficient_material(&self) -> bool {
+        self.inner.is_insufficient_material()
+    }
+
     /// The square of `color`'s king, if present.
     pub fn king_square(&self, color: Color) -> Option<Square> {
         self.inner
@@ -284,14 +373,35 @@ impl Position {
             .map(Square::from_shakmaty)
     }
 
+    /// Iterates over all occupied squares and the pieces on them.
+    pub fn pieces(&self) -> impl Iterator<Item = (Square, Piece)> + '_ {
+        self.inner.board().into_iter().map(|(square, piece)| {
+            let color = color_from_shakmaty(piece.color);
+            let kind = piece_kind_from_role(piece.role);
+            (Square::from_shakmaty(square), Piece::new(color, kind))
+        })
+    }
+
+    /// A stable 64-bit Zobrist key for this position.
+    ///
+    /// The key covers piece placement, side to move, castling rights and
+    /// legally capturable en passant squares. Like [`Position`] equality it
+    /// ignores the halfmove clock and fullmove number. It is suitable for a
+    /// transposition table as long as the full key is verified; it is not a
+    /// cryptographic commitment.
+    pub fn position_key(&self) -> u64 {
+        self.inner.zobrist_hash::<Zobrist64>(EnPassantMode::Legal).0
+    }
+
+    /// All legal moves in a fixed-capacity, allocation-free list.
+    pub fn legal_moves_list(&self) -> MoveList {
+        let side = self.inner.turn();
+        MoveList::from_shakmaty(self.inner.legal_moves(), side)
+    }
+
     /// All legal moves in this position.
     pub fn legal_moves(&self) -> Vec<Move> {
-        let side = self.inner.turn();
-        self.inner
-            .legal_moves()
-            .into_iter()
-            .map(|inner| wrap_move(inner, side))
-            .collect()
+        self.legal_moves_list().as_slice().to_vec()
     }
 
     /// All legal moves originating from `from`.
@@ -325,6 +435,24 @@ impl Position {
             .play(mv.inner)
             .map(|inner| Self { inner })
             .map_err(|_| MoveError::Illegal)
+    }
+
+    /// Plays a move previously generated for this exact position.
+    ///
+    /// Search hot paths call this after taking `mv` from
+    /// [`Position::legal_moves_list`] on `self` without changing or replaying
+    /// the position in between. The move is not re-validated in release
+    /// builds; passing a move from another position violates the caller
+    /// contract and can corrupt the resulting position. Use [`Position::play`]
+    /// for untrusted moves. Debug builds assert legality.
+    pub fn play_generated(&self, mv: Move) -> Self {
+        debug_assert!(
+            self.is_legal(mv),
+            "play_generated requires a move generated for this exact position"
+        );
+        let mut inner = self.inner.clone();
+        inner.play_unchecked(mv.inner);
+        Self { inner }
     }
 
     /// Standard Algebraic Notation for a legal move in this position.
@@ -414,6 +542,51 @@ mod tests {
         assert_eq!(Square::from_name("a9"), None);
         assert_eq!(Square::from_name("A1"), None);
         assert_eq!(Square::from_name("a"), None);
+    }
+
+    #[test]
+    fn move_list_play_generated_and_pieces_match_checked_operations() {
+        let position = Position::from_fen(
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        )
+        .unwrap();
+        let generated = position.legal_moves_list();
+        assert_eq!(generated.as_slice(), position.legal_moves().as_slice());
+        assert_eq!(generated.len(), 48);
+        for mv in generated.iter().copied() {
+            let checked = position.play(mv).unwrap();
+            let fast = position.play_generated(mv);
+            assert_eq!(fast, checked);
+            assert_eq!(fast.fen(), checked.fen());
+        }
+
+        let pieces: Vec<_> = position.pieces().collect();
+        assert_eq!(pieces.len(), 32);
+        let e2 = Square::from_name("e2").unwrap();
+        assert_eq!(
+            position.piece_at(e2),
+            pieces
+                .iter()
+                .find(|(square, _)| *square == e2)
+                .map(|(_, piece)| *piece)
+        );
+    }
+
+    #[test]
+    fn position_key_matches_repetition_equality() {
+        let first = Position::from_fen("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1").unwrap();
+        let later = Position::from_fen("4k3/8/8/8/8/8/4P3/4K3 w - - 17 42").unwrap();
+        assert_eq!(first.position_key(), later.position_key());
+
+        let after_double_push = Position::from_fen("4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1").unwrap();
+        let no_capture = Position::from_fen("4k3/8/8/8/4P3/8/8/4K3 b - - 0 1").unwrap();
+        assert_eq!(after_double_push.position_key(), no_capture.position_key());
+
+        let white_to_move = Position::from_fen("4k3/8/8/8/4P3/8/8/4K3 w - - 0 1").unwrap();
+        assert_ne!(
+            after_double_push.position_key(),
+            white_to_move.position_key()
+        );
     }
 
     #[test]

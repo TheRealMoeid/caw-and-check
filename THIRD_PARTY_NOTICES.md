@@ -123,33 +123,46 @@ the app's `dist/` output.
 
 ## Direct Rust Dependencies
 
-Both packages in the workspace declare `publish = false`; the app depends on
-the local workspace crate plus the two direct crates below, and
-`caw-and-check-core` depends on `shakmaty`.
+All workspace packages declare `publish = false`. The app (`caw-and-check`)
+depends on the local `caw-and-check-core` plus the two direct crates
+`leptos` and `console_error_panic_hook`. The pure core crate
+(`caw-and-check-core`) depends on `shakmaty` and `arrayvec`; the plain data
+protocol crate (`caw-and-check-engine-protocol`) depends on `serde`; and the
+pure baseline engine crate (`caw-and-check-engine`) depends on
+`caw-and-check-core` and `caw-and-check-engine-protocol`. `serde_json` is a
+development-only dependency of the protocol and engine crates.
 
 | Crate | Version | Author | Source | License | Role |
 | --- | --- | --- | --- | --- | --- |
 | `leptos` | 0.8.23 (`csr` feature) | Greg Johnston | <https://github.com/leptos-rs/leptos> | MIT | Reactive UI framework compiled to WebAssembly |
 | `console_error_panic_hook` | 0.1.7 | Nick Fitzgerald | <https://github.com/rustwasm/console_error_panic_hook> | Apache-2.0 OR MIT | Routes Rust panics to the browser console |
 | `shakmaty` | 0.31.0 | Niklas Fiekas (no authors declared in crate metadata) | <https://github.com/niklasf/shakmaty> | GPL-3.0-or-later | Standard chess rules, legal moves, FEN/SAN, position equality and draw detection, used only by `caw-and-check-core` |
+| `arrayvec` | 0.7.9 | bluss | <https://github.com/bluss/arrayvec> | MIT OR Apache-2.0 | Fixed-capacity `MoveList` storage, used only by `caw-and-check-core` |
+| `serde` | 1.0.230 (`derive` feature) | Erick Tryzelaar, David Tolnay | <https://github.com/serde-rs/serde> | MIT OR Apache-2.0 | Serialization derives for plain engine protocol types |
+| `serde_json` | 1.0.157 | No authors declared in crate metadata | <https://github.com/serde-rs/json> | MIT OR Apache-2.0 | JSON round-trip tests in the protocol/engine crates only (dev-dependency) |
 
-`caw-and-check-core` is original project code under the root
+`caw-and-check-core`, `caw-and-check-engine-protocol` and `caw-and-check-engine`
+are original project code under the root
 [GPL-3.0-or-later license](LICENSE). `shakmaty` is used only inside that pure
-core crate and is not exposed to the browser crate; its GPL-3.0-or-later terms
-are compatible with the project's license.
+core crate and is not exposed to the browser or engine crates directly; its
+GPL-3.0-or-later terms are compatible with the project's license. RustyNNUE is
+not integrated and is not present in the dependency graph or repository.
 
 ## Transitive Rust Dependencies
 
 `Cargo.lock` pins **191 third-party Rust packages** (including build and
 platform-specific dependencies) across the workspace graph. The inventory below
-is generated from `cargo metadata --format-version 1 --locked` at the Rules &
-History milestone (it grew from 180 packages at the foundation milestone; the
-11 additions are `shakmaty`, `arrayvec`, `autocfg`, `bincode`,
-`bincode_derive`, `bitflags`, `btoi`, `nohash-hasher`, `num-traits`, `unty` and
-`virtue`). Versions, licenses, authors where declared in crate metadata, and
-repository URLs are recorded per package. Where a crate does not declare
-authors, the table says so; consult its repository for copyright holders and
-any NOTICE file.
+is generated from `cargo metadata --format-version 1 --locked` and was last
+updated for the Engine Core milestone; it grew from 180 packages at the
+foundation milestone to 191 at Rules & History with `shakmaty`, `arrayvec`,
+`autocfg`, `bincode`, `bincode_derive`, `bitflags`, `btoi`, `nohash-hasher`,
+`num-traits`, `unty` and `virtue`. Engine Core added only the local workspace
+crates `caw-and-check-engine` and `caw-and-check-engine-protocol` and made
+`arrayvec`, `serde` and `serde_json` direct dependencies, so the third-party
+count remains **191** and no third-party table rows changed. Versions, licenses,
+authors where declared in crate metadata, and repository URLs are recorded per
+package. Where a crate does not declare authors, the table says so; consult its
+repository for copyright holders and any NOTICE file.
 
 **Attribution and redistribution requirements for Rust crates:**
 

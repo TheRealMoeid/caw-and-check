@@ -1,0 +1,14 @@
+[package]
+name = "caw-and-check-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure-Rust baseline chess search engine for Caw & Check"
+publish = false
+
+[dependencies]
+caw-and-check-core.workspace = true
+caw-and-check-engine-protocol.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

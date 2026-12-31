@@ -1,5 +1,9 @@
 [workspace]
-members = ["crates/chess-core"]
+members = [
+    "crates/chess-core",
+    "crates/engine-protocol",
+    "crates/engine",
+]
 resolver = "3"
 
 [workspace.package]
@@ -8,9 +12,13 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
+arrayvec = "0.7.9"
 caw-and-check-core = { path = "crates/chess-core" }
+caw-and-check-engine-protocol = { path = "crates/engine-protocol" }
 console_error_panic_hook = "0.1.7"
 leptos = { version = "0.8.23", features = ["csr"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 shakmaty = "0.31.0"
 
 [package]

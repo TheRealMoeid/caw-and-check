@@ -31,7 +31,7 @@ stay consistent.
   artwork** (Rook crow SVG, favicon, inline UI icons, CSS) under the **GNU
   General Public License, version 3 or later (GPL-3.0-or-later)**, copyright
   2026 Moeid Ghiady. The complete GPL-3.0 license text and project notice are
-  in [`../../LICENSE`](../../LICENSE), and both Cargo packages declare
+  in [`../../LICENSE`](../../LICENSE), and all workspace packages declare
   `license = "GPL-3.0-or-later"` via workspace metadata.
 - **Do not relicense third-party components.** They remain under their own
   licenses:

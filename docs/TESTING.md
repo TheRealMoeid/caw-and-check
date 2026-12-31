@@ -8,22 +8,28 @@ or verification procedures change.
 
 | Category | What it checks | Where |
 | --- | --- | --- |
-| Core unit tests (6) | Piece-set path mapping is unique for all 12 pieces, paths are local `.svg` paths, display names are readable; algebraic square parsing/rejection; position equality ignores move counters and distinguishes legally capturable en passant rights | `crates/chess-core/src/pieces.rs`, `crates/chess-core/src/position.rs` |
+| Core unit tests (8) | Piece-set path mapping is unique for all 12 pieces, paths are local `.svg` paths, display names are readable; algebraic square parsing/rejection; position equality ignores move counters and distinguishes legally capturable en passant rights; `MoveList`/`legal_moves_list`/`play_generated`/`pieces` match checked operations; `position_key` matches repetition equality and legal en passant | `crates/chess-core/src/pieces.rs`, `crates/chess-core/src/position.rs` |
 | Core rules integration tests (12) | Standard perft counts; kingside/queenside castling and all castling legality/rights cases; en passant capture, expiry and pinned en passant; promotion choices and capture notation; check/checkmate/stalemate; insufficient-material cases; SAN disambiguation/captures; FEN round-trip and en passant notation | `crates/chess-core/tests/rules.rs` |
 | Core history/draw integration tests (13) | FIDE repetition equality/hashing for counters/en passant/castling; SAN/snapshot records; clamped read-only review cursor; takeback truncation and unrated flag; takeback from checkmate; stale move rejection; threefold claim and count restoration after takeback; fivefold automatic draw; 50-move claim and 75-move automatic draw; checkmate precedence over 75-move draw; insufficient-material FEN start; rejected claims; promotion history | `crates/chess-core/tests/history.rs` |
 | App unit tests (10) | `PlayState` (8): selection/legal targets and live move updates; review navigation read-only isolation; active-square tracking across moves/review/takeback/reset; explicit promotion choice; cancellation restores destination without playing the move; check/checkmate king-square highlighting; takeback confirmation/unrated marking; status text for ongoing/checkmate/draw. Board helpers (2): arrow-key movement/clamping at board edges; roving tabindex exposes exactly one tabbable square | `src/play.rs`, `src/board.rs` |
 | Asset/license integration tests (6) | All 12 Sahne SVGs exist with original `viewBox="0 0 100 100"` and no remote references; MIT-0 license is preserved; `Untitled.png` is a real PNG with 517 × 609 dimensions; shell/license assets exist and are non-empty; `LICENSE` and `THIRD_PARTY_NOTICES.md` are copied by Trunk and embedded in the About dialog; runtime sources (`src/`, `styles/`) contain no `http://` or `https://` URLs | `tests/foundation_assets.rs` |
+| Protocol tests (4) | `LevelId` restricted to 1–30 (including JSON rejection of 31); `ProfileId` validation and string serialization; request/success-response JSON round-trip with a structurally valid `ply`/`history_keys` shape; error response preserves request/generation/game/ply identity | `crates/engine-protocol/src/lib.rs` |
+| Engine unit tests (18) | Evaluation colour symmetry, material monotonicity/bishop pair and tempo bonus; built-in registry contains only unnumbered `preview-baseline`; numbered levels 1–30 supported by the model; duplicate ids/levels and invalid defaults rejected; request overrides and explicit zeros; mate score TT adjustment/conversion; repetition count cap; repetition-context suffix relevance; optional claimable draws for winner/loser; automatic draws and checkmate precedence; stale-context bound rejection and matching-context cutoff; PV extraction rejection of mismatched context/halfmove and context updates across reversible/irreversible moves; TT allocation bound/zero-disable, generation/full-key verification, context field and depth replacement | `crates/engine/src/eval.rs`, `profile.rs`, `search.rs`, `tt.rs` |
+| Engine integration tests (19) | Mate-in-one; quiet-move checkmate precedence at halfmove 99/149; KQK forced mate; free-piece capture; queen promotion; legal balanced start position; zero depth/node/soft/hard budgets return legal fallback; cancellation before/during search; hard and soft fake-clock deadlines; node ceiling never exceeded; determinism across engine reuse/fresh engine/TT disabled; terminal positions (checkmate, stalemate, insufficient material, 75-move, fivefold root); claimable root draws with structurally valid histories; same FEN reached by different move sequences (fivefold terminal vs threefold claimable); repetition-history search with TT on/off agreement; 50-move avoidance; invalid history lengths (`ply` mismatch and `u32::MAX`) and other structured invalid-request errors/recovery | `crates/engine/tests/engine.rs` |
 | Format check | Rust code matches `rustfmt` | `cargo fmt --all -- --check` |
 | Lint check | Workspace has no warnings under Clippy across all targets | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Documentation build | Public Rust API docs build without dependency docs and with warnings denied (including missing docs) | `$env:RUSTDOCFLAGS = "-D warnings"; cargo doc --workspace --no-deps` |
+| Wasm library check | Protocol and engine libraries compile for `wasm32-unknown-unknown` without native-only clock code; not yet bundled into the app | `cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib` |
+| Native engine benchmark | Development measurement of fixed positions, node counts, durations, scores and PVs; not a correctness gate and not bundled | `cargo run --release -p caw-and-check-engine --bin engine-bench` |
 | Browser bundle builds | Trunk compiles the Wasm app and produces a loadable static bundle in debug and release modes, including copied `LICENSE` and `THIRD_PARTY_NOTICES.md` | `trunk build`, `trunk build --release` |
 | Manual/scripted browser verification | Layout, asset loading, fonts, responsive behaviour, interactive play/review/draw/takeback/dialog states, accessibility labels and console/network health in a real browser | Checklist below |
 
-There are still no engine, bot, lesson, persistence or committed automated
-browser tests because those features/harnesses do not exist yet. Pure chess
-logic additions belong in native tests in `caw-and-check-core`; controller
-logic belongs in `src/play.rs` tests; UI interactions should add automated tests
-where practical.
+There is still no browser worker, computer-opponent UI, numbered ladder,
+calibration, lesson, persistence or committed automated browser harness. Pure
+chess logic additions belong in native tests in `caw-and-check-core`; engine
+logic belongs in `crates/engine` tests plus protocol round-trip tests;
+controller logic belongs in `src/play.rs` tests; UI interactions should add
+automated tests where practical.
 
 ## Prerequisites
 
@@ -49,6 +55,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 $env:RUSTDOCFLAGS = "-D warnings"
 cargo doc --workspace --no-deps
+cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib
 trunk build
 trunk build --release
 ```
@@ -61,6 +68,14 @@ Optional focused commands:
 ```powershell
 # Only the pure domain crate tests (unit + rules + history)
 cargo test -p caw-and-check-core
+
+# Only the protocol / engine tests
+cargo test -p caw-and-check-engine-protocol
+cargo test -p caw-and-check-engine
+
+# Native release benchmark (development only; fixed sample positions)
+cargo run --release -p caw-and-check-engine --bin engine-bench
+cargo run --release -p caw-and-check-engine --bin engine-bench -- --depth 7 --soft 10000 --hard 20000 --nodes 3000000
 
 # Only the app controller tests
 cargo test -p caw-and-check --lib
@@ -75,19 +90,60 @@ cargo doc --workspace --no-deps --open
 `trunk build --release` optimizes the Wasm bundle and writes the deployable
 site to `dist/`. Neither `target/` nor `dist/` is committed.
 
-## Current Results (Rules & History Milestone — Accessibility Follow-up)
+## Current Results (Engine Core Milestone)
 
-Recorded on 2026-12-30 on Windows with Rust 1.100.1, Cargo 1.100.1 and Trunk
-0.22.3:
+Recorded on 2026-12-31 on Windows 11 Pro (build 26200), AMD Ryzen 7 6800H
+(8 cores/16 logical threads, 3.2 GHz max), 15.2 GB usable RAM, Rust 1.100.1,
+Cargo 1.100.1 and Trunk 0.22.3 (correctness revision of the Engine Core
+milestone):
 
 | Command | Result |
 | --- | --- |
 | `cargo fmt --all -- --check` | Passed with no diff |
-| `cargo test --workspace` | **47 passed, 0 failed** — 10 app unit tests (8 `PlayState`, 2 board keyboard/roving helpers), 6 asset/license integration tests, 6 core unit tests, 12 rules integration tests, 13 history/draw integration tests, 0 doc tests |
+| `cargo test --workspace` | **90 passed, 0 failed** — 10 app unit tests (8 `PlayState`, 2 board keyboard/roving helpers), 6 asset/license integration tests, 8 core unit tests, 12 rules integration tests, 13 history/draw integration tests, 4 protocol tests, 18 engine unit tests, 19 engine integration tests, 0 doc tests |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Passed, no warnings |
 | `$env:RUSTDOCFLAGS = "-D warnings"; cargo doc --workspace --no-deps` | Passed, no warnings |
+| `cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib` | Passed |
 | `trunk build` | Succeeded; wrote debug bundle to `dist/` with copied `LICENSE` and `THIRD_PARTY_NOTICES.md` |
 | `trunk build --release` | Succeeded; wrote release bundle to `dist/` |
+
+The engine's TT score cutoffs are guarded by position key, halfmove clock and
+a repetition-context fingerprint; cached moves are still probed for ordering
+across contexts, while PV extraction follows only entries whose halfmove clock
+and repetition context match the current path. Claimable threefold/50-move
+draws are optional zero-score actions at internal search nodes, while
+fivefold/75-move/insufficient-material
+draws are automatic unless checkmate takes precedence. The root never claims a
+draw or returns a claim action; claimable root requests return a legal move.
+
+Native engine benchmark observations (default 4 MiB table budget; actual
+allocation 2,621,440 bytes / 65,536 entries after power-of-two rounding, release
+build, single-threaded; full table and caveats in
+[ADR-0008](decisions/0008-engine-core-protocol-and-profile-boundaries.md)):
+
+| Position | Depth 6 time / nodes | Depth 7 time / nodes |
+| --- | --- | --- |
+| startpos | 39 ms / 60,757 | 269 ms / 448,354 |
+| kiwipete | 376 ms / 558,808 | 1,790 ms / 2,671,527 |
+| scholar's mate in 1 | 121 ms / 223,449 | 478 ms / 856,834 |
+| middlegame | 359 ms / 575,643 | 2,346 ms / 2,271,645 |
+| pawn endgame | 1 ms / 4,689 | 6 ms / 12,319 |
+| queen endgame | 13 ms / 42,679 | 272 ms / 394,790 |
+
+Depth 6 used CLI defaults (soft 60 s / hard 120 s / 10M nodes); depth 7 used
+soft 10 s / hard 20 s / 3M nodes. All positions completed the requested depth.
+Throughput was roughly 0.97–1.85M nodes/second natively; browser/WebAssembly
+runtime speed was not measured in this milestone. Depth 7 kiwipete exposed a
+truncated PV caused by direct-mapped table eviction (move and score remain
+valid; PV completeness is not guaranteed).
+
+**Browser verification note:** Engine Core changed no browser UI or Wasm app
+code, so the browser scenarios below were **not** re-run for this milestone;
+debug and release Trunk builds were re-run successfully. The browser results
+recorded next are from the Rules & History milestone and remain the latest UI
+browser verification.
+
+### Browser verification results (Rules & History; latest UI run)
 
 Browser verification was run against a local static server serving `dist/` in
 a Playwright-controlled Chromium browser at four viewports: desktop
@@ -280,12 +336,19 @@ Open <http://127.0.0.1:8080> in a browser with developer tools available.
 
 ## Adding Tests in Later Milestones
 
-- Pure logic (rules, move generation, history snapshots, draw evaluation,
-  evaluation, calibration helpers) belongs in `caw-and-check-core` or future
-  pure crates and must have native unit/integration tests.
+- Pure rules/history logic (rules, move generation, history snapshots, draw
+  evaluation) belongs in `caw-and-check-core` and must have native
+  unit/integration tests.
+- Engine protocol types belong in `caw-and-check-engine-protocol` with JSON
+  round-trip/validation tests; search/evaluation/profile logic belongs in
+  `caw-and-check-engine` with native unit/integration tests and must keep core
+  as the only rules source.
 - Controller/browser-independent UI state belongs in `src/play.rs` unit tests.
 - UI/browser behaviour should add automated tests where practical; until then,
   every UI change must document manual verification at desktop, tablet and
-  mobile widths in its pull request.
+  mobile widths in its pull request. The planned browser-worker milestone will
+  add dev-only Playwright tests covering Chrome, Edge, Firefox and Android
+  Chrome, recording exact device/OS/browser/thermal/battery conditions for the
+  Samsung Galaxy A52s 5G reference device.
 - Every bug fix should add a regression test unless impossible; explain why in
   the pull request if not.

@@ -13,9 +13,10 @@ affect future work; planned features are clearly marked as not implemented.
 | [0002](0002-workspace-root-app-pure-core.md) | Root app package plus pure `caw-and-check-core` workspace member | Accepted | 2026-12-22 |
 | [0003](0003-vendored-assets-and-piece-set-mapping.md) | Vendored local assets, self-hosted fonts and piece-set mapping | Accepted | 2026-12-22 |
 | [0004](0004-licensing.md) | GPL-3.0-or-later licensing for original work with third-party exceptions and image exclusion | Accepted | 2026-12-23 |
-| [0005](0005-live-state-and-coach-decoupling.md) | Separate live state from review history and bot strength from coach identity | Accepted (live/review separation implemented; bot/coach separation is a design contract) | 2026-12-22 |
+| [0005](0005-live-state-and-coach-decoupling.md) | Separate live state from review history and bot strength from coach identity; 30-level product direction and internal-only rating hypotheses | Accepted (live/review separation and character-free engine profile model implemented; roster/dialogue remain design contracts) | 2026-12-22 (updated 2026-12-30) |
 | [0006](0006-shakmaty-rules-and-draws.md) | Use Shakmaty in the core crate for rules, FIDE-aware position equality and draw handling, with documented claim limitations | Accepted | 2026-12-29 |
 | [0007](0007-history-review-takeback.md) | Authoritative live `Game`, read-only `ReviewCursor`, explicit takeback/new-game confirmation and local-only history UI | Accepted | 2026-12-29 |
+| [0008](0008-engine-core-protocol-and-profile-boundaries.md) | Custom pure-Rust baseline engine behind versioned protocol and profile boundaries, with core as the only rules source and RustyNNUE deferred to research/reference | Accepted (Engine Core milestone) | 2026-12-30 |
 
 ## Convention
 

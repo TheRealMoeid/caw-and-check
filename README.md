@@ -4,7 +4,8 @@
 
 Caw & Check is an open-source chess learning game for the browser, built
 entirely in Rust and compiled to WebAssembly. Its long-term goal is to pair a
-custom opponent ladder (100–1500) and a full game-review desk with bite-sized
+custom 30-level opponent ladder (with Level 30 aiming at a genuine
+Grandmaster-level challenge) and a full game-review desk with bite-sized
 interactive lessons and one opinionated crow coach, **Rook**.
 
 Caw & Check is an original project and is not affiliated with or endorsed by
@@ -12,11 +13,12 @@ Duolingo or any other chess or learning product.
 
 ## Current Status
 
-**Rules & History milestone implemented (`0.1.0`, unreleased; pending merge into
-the foundation line).**
+**Rules & History merged into `feature/foundation`; Engine Core milestone
+implemented on `feat/engine-core` (unreleased, pending review).**
 
-The repository currently contains a working two-sided local practice board and
-its rules/history foundation:
+The repository currently contains a working two-sided local practice board,
+its rules/history foundation, and a pure-Rust baseline engine core that is not
+yet wired to the browser UI:
 
 - **Implemented:** a responsive play screen rendered with Leptos client-side
   rendering and WebAssembly — header, local-practice actions, player strips,
@@ -50,25 +52,48 @@ its rules/history foundation:
   with Escape or Cancel and restores focus to the destination square. The About
   dialog embeds and copies the canonical `LICENSE` and
   `THIRD_PARTY_NOTICES.md` into `dist/`.
+- **Implemented (Engine Core milestone):** pure-Rust
+  `caw-and-check-engine-protocol` v1 (plain serializable requests, results,
+  diagnostics, stop reasons and errors with request/generation/game/ply
+  correlation; validated `LevelId` `1..=30` separate from `ProfileId`).
+- **Implemented (Engine Core milestone):** pure-Rust `caw-and-check-engine`
+  using only `caw-and-check-core` as its rules source: iterative-deepening
+  alpha-beta/PVS, quiescence with check evasions, fixed 4 MiB transposition
+  table budget with repetition-context-guarded score cutoffs, move ordering,
+  classical tapered evaluation, optional claimable-draw handling in search,
+  automatic draw/checkmate precedence, deterministic limits/cancellation and
+  legal fallback move. Its root search never claims a draw or returns a claim
+  action. It compiles for native and `wasm32-unknown-unknown` library targets.
+- **Implemented (Engine Core milestone):** a registry containing only the
+  unnumbered `preview-baseline` profile (no 30-level ladder, no NNUE, no
+  threads/books/tablebases), core engine-support APIs (`MoveList`,
+  `legal_moves_list`, `play_generated`, `position_key`, `pieces`,
+  `Game::positions`), native engine unit/integration tests, a native benchmark
+  binary and ADR-0008.
 - **Implemented:** native tests for rules, history, draws, review, the play
-  controller and vendored assets, plus formatting, lint, strict Rustdoc and
-  debug/release Trunk build checks.
-- **Not implemented yet:** draw claims by intended move, complete dead-position
-  detection beyond insufficient material, clocks, draw offers/resignation, bot
-  or engine profiles, calibration, lessons, coach dialogue, XP/streak/rating
-  progression, browser persistence, accounts or online play. Learn and Review
-  navigation items remain disabled and labelled as later milestones.
+  controller, engine core, protocol and vendored assets, plus formatting, lint,
+  strict Rustdoc, Wasm target checks and debug/release Trunk build checks.
+- **Not implemented yet:** browser-worker execution or any computer-opponent UI
+  (the app does not depend on the engine/protocol yet), the numbered 30-level
+  ladder or profile calibration, draw claims by intended move, complete
+  dead-position detection beyond insufficient material, clocks, draw
+  offers/resignation, lessons, coach dialogue, XP/streak/rating progression,
+  browser persistence, accounts or online play. Learn and Review navigation
+  items remain disabled and labelled as later milestones.
 
 See [`docs/ROADMAP.md`](docs/ROADMAP.md) for milestone status and scope.
 
 ## Goals
 
 - Make learning chess playful, clear and approachable for beginners.
-- Offer a gradual opponent ladder from 100 to 1500 with human-like, calibrated
-  behavior (planned; not implemented).
+- Offer a gradual 30-level opponent ladder with distinct, calibrated profiles
+  and a long-term Level 30 Grandmaster-level challenge ambition (planned; not
+  implemented). Any Caw ratings are internal strength hypotheses only and are
+  never displayed as verified or FIDE ratings.
 - Keep chess strength separate from the coach's character and voice so more
-  characters can be introduced later without touching the engine (design
-  contract; not implemented).
+  characters can be introduced later without touching the engine. One crow
+  coach, Rook, is planned initially; the protocol/profile model already has no
+  character data, while roster mapping and dialogue remain future work.
 - Keep the live game authoritative and review read-only and separate
   (implemented for local play; bot/coach separation remains a design contract).
 - Stay a client-side, offline-friendly browser app with no runtime third-party
@@ -83,15 +108,19 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md) for milestone status and scope.
 | Browser target | `wasm32-unknown-unknown` |
 | Build and dev server | Trunk 0.22.3 |
 | Chess rules | `shakmaty` 0.31.0, used only inside `caw-and-check-core` |
+| Engine protocol | `caw-and-check-engine-protocol` + `serde` 1.0.230 (`serde_json` 1.0.157 in tests) |
+| Engine core | `caw-and-check-engine` (pure Rust; no Leptos/DOM/browser APIs) |
 | Runtime helper | `console_error_panic_hook` 0.1.7 |
 | Styling | Hand-authored responsive CSS in `styles/main.css`; no CSS framework |
 | Assets | Vendored SVG pieces, original SVG artwork, self-hosted TTF fonts, PNG |
 | Testing | `cargo test`, `cargo fmt`, `cargo clippy`, `cargo doc`, `trunk build` |
 
 The app crate never depends on `shakmaty` directly; rules, notation, history
-and draw results arrive through core types. No engine crate exists yet. See
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the
-[ADRs](docs/decisions/README.md).
+and draw results arrive through core types. The engine crates depend only on
+core, the protocol crate and serialization; the app does not depend on them
+until the separate browser-worker milestone. RustyNNUE is research/reference
+only and is not integrated. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md),
+the [ADRs](docs/decisions/README.md) and [ADR-0008](docs/decisions/0008-engine-core-protocol-and-profile-boundaries.md).
 
 ## Prerequisites
 
@@ -154,23 +183,32 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 $env:RUSTDOCFLAGS = "-D warnings"
 cargo doc --workspace --no-deps
+cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib
 trunk build
 trunk build --release
+
+# Optional native engine benchmark (development/calibration only)
+cargo run --release -p caw-and-check-engine --bin engine-bench
 ```
 
-At the Rules & History milestone, `cargo test --workspace` reports
-**47 passed, 0 failed**: 10 app unit tests (8 `PlayState` controller tests and 2
+At the Engine Core milestone, `cargo test --workspace` reports
+**90 passed, 0 failed**: 10 app unit tests (8 `PlayState` controller tests and 2
 board keyboard/roving-tabindex helper tests), 6 asset/license integration
-tests, 6 core unit tests, 12 rules integration tests, 13 history/draw
-integration tests and 0 doc tests. Browser verification against a local static
-server covers desktop 1440 × 1100, tablet 820 × 1100, mobile 390 × 844 and
-minimum-width 320 × 844: single-Tab-stop board focus order, arrow-key focus
-and active-tab-stop movement, Enter/Space activation, focus restoration after
-Escape/Cancel in the promotion modal, promotion selection, checkmate king
-highlighting, read-only review, takeback confirmation/unrated marking,
-new-game reset, threefold draw claim, About & licenses modal open/Escape/close,
-and no horizontal overflow. The manual checklist and test categories are
-documented in [`docs/TESTING.md`](docs/TESTING.md).
+tests, 8 core unit tests, 12 rules integration tests, 13 history/draw
+integration tests, 4 protocol tests, 18 engine unit tests, 19 engine
+integration tests and 0 doc tests. The engine/protocol libraries also pass
+`cargo check --target wasm32-unknown-unknown`, and the native release benchmark
+is documented in [ADR-0008](docs/decisions/0008-engine-core-protocol-and-profile-boundaries.md).
+The app UI did not change in this milestone; the last browser verification was
+at Rules & History against a local static server at desktop 1440 × 1100,
+tablet 820 × 1100, mobile 390 × 844 and minimum-width 320 × 844, covering
+single-Tab-stop board focus order, arrow-key focus and active-tab-stop
+movement, Enter/Space activation, promotion Escape/Cancel focus restoration,
+promotion selection, checkmate king highlighting, read-only review, takeback
+confirmation/unrated marking, new-game reset, threefold draw claim, About &
+licenses modal open/Escape/close, and no horizontal overflow. Debug and release
+Trunk builds were re-run for this milestone. The manual checklist and test
+categories are documented in [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Production Build
 
@@ -189,7 +227,7 @@ generated and ignored by Git.
 
 | Document | Purpose |
 | --- | --- |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture, crate responsibilities, dependencies, data flow and design decisions |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture, crate responsibilities, dependencies, data flow, engine boundaries and design decisions |
 | [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md) | Directory and module map |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Completed, current, planned and blocked milestones |
 | [`docs/TESTING.md`](docs/TESTING.md) | Test categories, commands and browser verification procedure |

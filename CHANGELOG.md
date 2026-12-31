@@ -43,6 +43,28 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - Native tests for rules (including perft positions), history, draws,
   takebacks, review, the `PlayState` controller, board roving-tabindex and
   arrow-key helpers, and license/asset integration; ADR-0006 and ADR-0007.
+- Engine Core milestone: added the pure-Rust `caw-and-check-engine-protocol`
+  crate (protocol v1) with plain serializable requests, responses, diagnostics,
+  stop reasons, scores, errors and request/generation/game/ply correlation for
+  stale-result rejection. `LevelId` is validated to `1..=30` and kept separate
+  from `ProfileId`; no rules, search or character data live in the protocol.
+- Engine Core milestone: added the pure-Rust `caw-and-check-engine` crate using
+  `caw-and-check-core` as its only rules source. It implements
+  iterative-deepening alpha-beta/PVS, quiescence with check evasions, a fixed
+  default 4 MiB transposition table, move ordering, classical tapered
+  evaluation, repetition/move-count draw awareness, deterministic depth/node/
+  soft-time/hard-time limits, cancellation and a legal fallback move. Its
+  registry contains only the unnumbered `preview-baseline` profile. The
+  libraries compile for `wasm32-unknown-unknown`; native tests and a benchmark
+  binary were added, and ADR-0008 records the boundaries and early benchmark
+  evidence. RustyNNUE remains research/reference only and is not integrated.
+- Engine Core milestone: added core engine-support APIs without changing rules
+  semantics — fixed-capacity `MoveList` (`arrayvec`), allocation-light
+  `Position::legal_moves_list`, `Position::pieces`, Zobrist
+  `Position::position_key` (legal en passant only), `Position::play_generated`,
+  `Position::is_insufficient_material` and `Game::positions`. The browser app
+  still does not depend on the engine or protocol crates; no browser worker,
+  computer-opponent UI, numbered ladder or calibration is included.
 
 ### Changed
 
@@ -61,7 +83,47 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
   state instead of preview stats; Learn and Review navigation remain disabled.
 - `THIRD_PARTY_NOTICES.md` inventory regenerated from `cargo metadata`: 191
   third-party Rust packages (up from 180), adding Shakmaty and its 10 new
-  transitive packages.
+  transitive packages. The Engine Core milestone added no third-party packages
+  (the count remains 191) and updated the direct-dependency table for
+  `arrayvec`, `serde` and `serde_json` plus the new local workspace crates.
+- Documentation corrections for the current product direction: Rules & History
+  is merged into `feature/foundation`; the plan is **30 distinct difficulty
+  profiles** (not a 15-tier ladder or a 100–1500 displayed rating scale), with
+  Level 30 as a long-term genuine Grandmaster-level challenge ambition. One
+  crow coach, Rook, is planned initially, character identity stays independent
+  of engine profiles/strength, and any Caw rating is an internal calibration
+  hypothesis only — never shown as a verified rating or FIDE rating. README,
+  Roadmap, Architecture, Project Structure, Testing and Contributing were
+  synchronized with the implemented Engine Core milestone and remaining
+  limitations.
+
+### Fixed
+
+- Engine Core correctness revision: transposition-table score cutoffs now
+  require a matching repetition-context fingerprint in addition to position
+  key, halfmove clock, generation and depth. Cached `best_move` values remain
+  available for ordering across contexts, root entries are cached with their
+  context, and the old `draw_affected` cache suppression was removed. This
+  prevents the same FEN reached through different move sequences from reusing
+  history-dependent bounds. The TT now reports its actual rounded allocation
+  (2,621,440 bytes from the 4 MiB budget).
+- Claimable threefold-repetition and 50-move draws are now optional zero-score
+  actions for the side to move inside search (a winning side may decline and
+  play on; a losing side may claim). Fivefold repetition, the 75-move rule and
+  insufficient material remain automatic draw scores unless checkmate takes
+  precedence; the root still never claims or returns a draw-claim action.
+- `SearchRequest::history_keys` validation now rejects histories whose length
+  is not `ply + 1` with `InvalidHistoryKeys` (in addition to empty or
+  mismatched final keys); protocol docs and synthetic fixtures were updated.
+  `TerminalPosition` docs now include automatic draws that retain legal moves.
+- Principal-variation extraction now tracks the current halfmove clock and
+  repetition-context fingerprint, updating the context with the same
+  reset/extend rules as search. TT entries with a matching context continue to
+  be followed; a legal cached move from another history stops extraction
+  instead of producing a misleading PV. Search-time cross-context move
+  ordering is unchanged.
+- `MoveList` conversion now panics loudly if the fixed-capacity array push ever
+  fails instead of silently truncating legal moves.
 
 ## [0.1.0] - 2026-12-23
 

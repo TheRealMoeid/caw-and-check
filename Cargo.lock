@@ -184,7 +184,25 @@ dependencies = [
 name = "caw-and-check-core"
 version = "0.1.0"
 dependencies = [
+ "arrayvec",
  "shakmaty",
+]
+
+[[package]]
+name = "caw-and-check-engine"
+version = "0.1.0"
+dependencies = [
+ "caw-and-check-core",
+ "caw-and-check-engine-protocol",
+ "serde_json",
+]
+
+[[package]]
+name = "caw-and-check-engine-protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
