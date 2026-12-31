@@ -116,6 +116,12 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
   is not `ply + 1` with `InvalidHistoryKeys` (in addition to empty or
   mismatched final keys); protocol docs and synthetic fixtures were updated.
   `TerminalPosition` docs now include automatic draws that retain legal moves.
+- Principal-variation extraction now tracks the current halfmove clock and
+  repetition-context fingerprint, updating the context with the same
+  reset/extend rules as search. TT entries with a matching context continue to
+  be followed; a legal cached move from another history stops extraction
+  instead of producing a misleading PV. Search-time cross-context move
+  ordering is unchanged.
 - `MoveList` conversion now panics loudly if the fixed-capacity array push ever
   fails instead of silently truncating legal moves.
 

@@ -127,6 +127,7 @@ pub(crate) fn search_position(
             outcome.completed_depth,
             searcher.table,
             generation,
+            root_context,
         )
     } else {
         Vec::new()
@@ -881,14 +882,21 @@ fn extract_pv(
     depth: u8,
     table: &TranspositionTable,
     generation: u32,
+    root_context: u64,
 ) -> Vec<MoveChoice> {
     let mut variation = Vec::new();
     let mut position = root.clone();
+    let mut context = root_context;
     for _ in 0..depth {
         let key = position.position_key();
         let Some(entry) = table.probe(key, generation) else {
             break;
         };
+        if u32::from(entry.halfmove_clock) != position.halfmove_clock()
+            || entry.repetition_context != context
+        {
+            break;
+        }
         let Some(mv) = entry.best_move else {
             break;
         };
@@ -897,6 +905,12 @@ fn extract_pv(
         }
         variation.push(move_to_choice(mv));
         position = position.play_generated(mv);
+        let child_key = position.position_key();
+        context = if position.halfmove_clock() == 0 {
+            fold_repetition_context(REPETITION_CONTEXT_SEED, child_key)
+        } else {
+            fold_repetition_context(context, child_key)
+        };
     }
     variation
 }
@@ -912,6 +926,14 @@ mod tests {
         fn now_ms(&self) -> u64 {
             0
         }
+    }
+
+    fn find_move(position: &Position, from: &str, to: &str) -> Move {
+        position
+            .legal_moves()
+            .into_iter()
+            .find(|mv| mv.from().to_string() == from && mv.to().to_string() == to)
+            .unwrap_or_else(|| panic!("missing legal move {from}{to}"))
     }
 
     fn run_node_in_generation(
@@ -1098,6 +1120,171 @@ mod tests {
             run_node_in_generation(&position, claimable_path, &mut table, generation, 1, 1);
         assert_eq!(score, sentinel);
         assert_eq!(hits, 1);
+    }
+
+    #[test]
+    fn extract_pv_rejects_mismatched_context_and_halfmove_clock() {
+        let position =
+            Position::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1").unwrap();
+        let key = position.position_key();
+        let root_context = repetition_context_state(&[key], position.halfmove_clock());
+        let e2e4 = find_move(&position, "e2", "e4");
+        let mut table = TranspositionTable::new(4096);
+        let generation = table.begin_search();
+
+        assert!(table.store(
+            key,
+            4,
+            0,
+            Some(e2e4),
+            Bound::Exact,
+            position.halfmove_clock(),
+            root_context ^ 1,
+            generation,
+        ));
+        assert!(
+            extract_pv(&position, 4, &table, generation, root_context).is_empty(),
+            "a legal move cached under another repetition context must not become the PV"
+        );
+
+        assert!(table.store(
+            key,
+            4,
+            0,
+            Some(e2e4),
+            Bound::Exact,
+            position.halfmove_clock() + 1,
+            root_context,
+            generation,
+        ));
+        assert!(
+            extract_pv(&position, 4, &table, generation, root_context).is_empty(),
+            "a legal move cached under another halfmove clock must not become the PV"
+        );
+    }
+
+    #[test]
+    fn extract_pv_follows_matching_context_and_updates_after_moves() {
+        let start =
+            Position::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1").unwrap();
+        let root_key = start.position_key();
+        let root_context = repetition_context_state(&[root_key], start.halfmove_clock());
+
+        // Reversible move: extend the existing context with the child key.
+        let nf3 = find_move(&start, "g1", "f3");
+        let after_nf3 = start.play(nf3).unwrap();
+        assert_eq!(after_nf3.halfmove_clock(), 1);
+        let nf3_key = after_nf3.position_key();
+        let nf3_context = fold_repetition_context(root_context, nf3_key);
+        let nf6 = find_move(&after_nf3, "g8", "f6");
+        let mut table = TranspositionTable::new(4096);
+        let generation = table.begin_search();
+        assert!(table.store(
+            root_key,
+            2,
+            0,
+            Some(nf3),
+            Bound::Exact,
+            start.halfmove_clock(),
+            root_context,
+            generation,
+        ));
+        assert!(table.store(
+            nf3_key,
+            1,
+            0,
+            Some(nf6),
+            Bound::Exact,
+            after_nf3.halfmove_clock(),
+            nf3_context,
+            generation,
+        ));
+        let variation = extract_pv(&start, 2, &table, generation, root_context);
+        assert_eq!(variation.len(), 2);
+        assert_eq!(
+            (variation[0].from.as_str(), variation[0].to.as_str()),
+            ("g1", "f3")
+        );
+        assert_eq!(
+            (variation[1].from.as_str(), variation[1].to.as_str()),
+            ("g8", "f6")
+        );
+
+        assert!(table.store(
+            nf3_key,
+            1,
+            0,
+            Some(nf6),
+            Bound::Exact,
+            after_nf3.halfmove_clock(),
+            root_context,
+            generation,
+        ));
+        assert_eq!(
+            extract_pv(&start, 2, &table, generation, root_context).len(),
+            1,
+            "the child entry must match the extended context"
+        );
+
+        // Irreversible move: reset the context to the child key alone.
+        let e2e4 = find_move(&start, "e2", "e4");
+        let after_e2e4 = start.play(e2e4).unwrap();
+        assert_eq!(after_e2e4.halfmove_clock(), 0);
+        let e2e4_key = after_e2e4.position_key();
+        let reset_context = fold_repetition_context(REPETITION_CONTEXT_SEED, e2e4_key);
+        assert_ne!(
+            reset_context,
+            fold_repetition_context(root_context, e2e4_key)
+        );
+        let e7e5 = find_move(&after_e2e4, "e7", "e5");
+        let mut table = TranspositionTable::new(4096);
+        let generation = table.begin_search();
+        assert!(table.store(
+            root_key,
+            2,
+            0,
+            Some(e2e4),
+            Bound::Exact,
+            start.halfmove_clock(),
+            root_context,
+            generation,
+        ));
+        assert!(table.store(
+            e2e4_key,
+            1,
+            0,
+            Some(e7e5),
+            Bound::Exact,
+            after_e2e4.halfmove_clock(),
+            reset_context,
+            generation,
+        ));
+        let variation = extract_pv(&start, 2, &table, generation, root_context);
+        assert_eq!(variation.len(), 2);
+        assert_eq!(
+            (variation[0].from.as_str(), variation[0].to.as_str()),
+            ("e2", "e4")
+        );
+        assert_eq!(
+            (variation[1].from.as_str(), variation[1].to.as_str()),
+            ("e7", "e5")
+        );
+
+        assert!(table.store(
+            e2e4_key,
+            1,
+            0,
+            Some(e7e5),
+            Bound::Exact,
+            after_e2e4.halfmove_clock(),
+            fold_repetition_context(root_context, e2e4_key),
+            generation,
+        ));
+        assert_eq!(
+            extract_pv(&start, 2, &table, generation, root_context).len(),
+            1,
+            "an irreversible move must reset rather than extend the context"
+        );
     }
 
     #[test]

@@ -14,7 +14,7 @@ or verification procedures change.
 | App unit tests (10) | `PlayState` (8): selection/legal targets and live move updates; review navigation read-only isolation; active-square tracking across moves/review/takeback/reset; explicit promotion choice; cancellation restores destination without playing the move; check/checkmate king-square highlighting; takeback confirmation/unrated marking; status text for ongoing/checkmate/draw. Board helpers (2): arrow-key movement/clamping at board edges; roving tabindex exposes exactly one tabbable square | `src/play.rs`, `src/board.rs` |
 | Asset/license integration tests (6) | All 12 Sahne SVGs exist with original `viewBox="0 0 100 100"` and no remote references; MIT-0 license is preserved; `Untitled.png` is a real PNG with 517 × 609 dimensions; shell/license assets exist and are non-empty; `LICENSE` and `THIRD_PARTY_NOTICES.md` are copied by Trunk and embedded in the About dialog; runtime sources (`src/`, `styles/`) contain no `http://` or `https://` URLs | `tests/foundation_assets.rs` |
 | Protocol tests (4) | `LevelId` restricted to 1–30 (including JSON rejection of 31); `ProfileId` validation and string serialization; request/success-response JSON round-trip with a structurally valid `ply`/`history_keys` shape; error response preserves request/generation/game/ply identity | `crates/engine-protocol/src/lib.rs` |
-| Engine unit tests (16) | Evaluation colour symmetry, material monotonicity/bishop pair and tempo bonus; built-in registry contains only unnumbered `preview-baseline`; numbered levels 1–30 supported by the model; duplicate ids/levels and invalid defaults rejected; request overrides and explicit zeros; mate score TT adjustment/conversion; repetition count cap; repetition-context suffix relevance; optional claimable draws for winner/loser; automatic draws and checkmate precedence; stale-context bound rejection and matching-context cutoff; TT allocation bound/zero-disable, generation/full-key verification, context field and depth replacement | `crates/engine/src/eval.rs`, `profile.rs`, `search.rs`, `tt.rs` |
+| Engine unit tests (18) | Evaluation colour symmetry, material monotonicity/bishop pair and tempo bonus; built-in registry contains only unnumbered `preview-baseline`; numbered levels 1–30 supported by the model; duplicate ids/levels and invalid defaults rejected; request overrides and explicit zeros; mate score TT adjustment/conversion; repetition count cap; repetition-context suffix relevance; optional claimable draws for winner/loser; automatic draws and checkmate precedence; stale-context bound rejection and matching-context cutoff; PV extraction rejection of mismatched context/halfmove and context updates across reversible/irreversible moves; TT allocation bound/zero-disable, generation/full-key verification, context field and depth replacement | `crates/engine/src/eval.rs`, `profile.rs`, `search.rs`, `tt.rs` |
 | Engine integration tests (19) | Mate-in-one; quiet-move checkmate precedence at halfmove 99/149; KQK forced mate; free-piece capture; queen promotion; legal balanced start position; zero depth/node/soft/hard budgets return legal fallback; cancellation before/during search; hard and soft fake-clock deadlines; node ceiling never exceeded; determinism across engine reuse/fresh engine/TT disabled; terminal positions (checkmate, stalemate, insufficient material, 75-move, fivefold root); claimable root draws with structurally valid histories; same FEN reached by different move sequences (fivefold terminal vs threefold claimable); repetition-history search with TT on/off agreement; 50-move avoidance; invalid history lengths (`ply` mismatch and `u32::MAX`) and other structured invalid-request errors/recovery | `crates/engine/tests/engine.rs` |
 | Format check | Rust code matches `rustfmt` | `cargo fmt --all -- --check` |
 | Lint check | Workspace has no warnings under Clippy across all targets | `cargo clippy --workspace --all-targets -- -D warnings` |
@@ -100,7 +100,7 @@ milestone):
 | Command | Result |
 | --- | --- |
 | `cargo fmt --all -- --check` | Passed with no diff |
-| `cargo test --workspace` | **88 passed, 0 failed** — 10 app unit tests (8 `PlayState`, 2 board keyboard/roving helpers), 6 asset/license integration tests, 8 core unit tests, 12 rules integration tests, 13 history/draw integration tests, 4 protocol tests, 16 engine unit tests, 19 engine integration tests, 0 doc tests |
+| `cargo test --workspace` | **90 passed, 0 failed** — 10 app unit tests (8 `PlayState`, 2 board keyboard/roving helpers), 6 asset/license integration tests, 8 core unit tests, 12 rules integration tests, 13 history/draw integration tests, 4 protocol tests, 18 engine unit tests, 19 engine integration tests, 0 doc tests |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Passed, no warnings |
 | `$env:RUSTDOCFLAGS = "-D warnings"; cargo doc --workspace --no-deps` | Passed, no warnings |
 | `cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib` | Passed |
@@ -109,8 +109,10 @@ milestone):
 
 The engine's TT score cutoffs are guarded by position key, halfmove clock and
 a repetition-context fingerprint; cached moves are still probed for ordering
-across contexts. Claimable threefold/50-move draws are optional zero-score
-actions at internal search nodes, while fivefold/75-move/insufficient-material
+across contexts, while PV extraction follows only entries whose halfmove clock
+and repetition context match the current path. Claimable threefold/50-move
+draws are optional zero-score actions at internal search nodes, while
+fivefold/75-move/insufficient-material
 draws are automatic unless checkmate takes precedence. The root never claims a
 draw or returns a claim action; claimable root requests return a legal move.
 

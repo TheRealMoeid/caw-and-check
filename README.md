@@ -192,10 +192,10 @@ cargo run --release -p caw-and-check-engine --bin engine-bench
 ```
 
 At the Engine Core milestone, `cargo test --workspace` reports
-**88 passed, 0 failed**: 10 app unit tests (8 `PlayState` controller tests and 2
+**90 passed, 0 failed**: 10 app unit tests (8 `PlayState` controller tests and 2
 board keyboard/roving-tabindex helper tests), 6 asset/license integration
 tests, 8 core unit tests, 12 rules integration tests, 13 history/draw
-integration tests, 4 protocol tests, 16 engine unit tests, 19 engine
+integration tests, 4 protocol tests, 18 engine unit tests, 19 engine
 integration tests and 0 doc tests. The engine/protocol libraries also pass
 `cargo check --target wasm32-unknown-unknown`, and the native release benchmark
 is documented in [ADR-0008](docs/decisions/0008-engine-core-protocol-and-profile-boundaries.md).

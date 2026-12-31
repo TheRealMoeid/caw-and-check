@@ -294,9 +294,11 @@ future app / worker UI  ──►  caw-and-check-engine-protocol  ◄──  caw
   evaluation (material, mirrored piece-square tables, bishop pair,
   doubled/isolated pawns, tempo). TT score cutoffs require a matching
   repetition context, but cached moves are still probed for ordering across
-  contexts. `Clock` and `CancellationToken` are injected traits; `SystemClock`
-  is native-only so the engine and protocol libraries compile for
-  `wasm32-unknown-unknown`.
+  contexts. PV extraction also verifies the halfmove clock and repetition
+  context at each followed move, updating context after reversible or
+  irreversible moves and stopping on a mismatch. `Clock` and
+  `CancellationToken` are injected traits; `SystemClock` is native-only so the
+  engine and protocol libraries compile for `wasm32-unknown-unknown`.
 - **Draw/terminal policy:** inside search, threefold repetition and halfmove
   clock ≥ 100 are optional zero-score claim actions for the side to move; the
   side may decline and continue searching legal moves. Fivefold repetition,
@@ -476,7 +478,7 @@ takeback in local practice and resets on a new game.
 - `cargo test --workspace` runs app `PlayState` and board keyboard/roving
   helper unit tests, core unit tests, rules and history integration tests,
   asset/license integration tests, protocol tests, engine unit tests and engine
-  integration tests (88 tests at the Engine Core milestone, correctness
+  integration tests (90 tests at the Engine Core milestone, correctness
   revision).
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings` and
   strict `cargo doc --workspace --no-deps` (with `RUSTDOCFLAGS="-D warnings"`)

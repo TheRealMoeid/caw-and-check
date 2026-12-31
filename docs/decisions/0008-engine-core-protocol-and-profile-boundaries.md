@@ -75,9 +75,11 @@ rewriting the UI. Relevant constraints:
   match, while cached `best_move` remains usable for ordering across contexts
   because a legal move is still legal in the same position. All nodes,
   including root entries, may be cached with that context; there is no
-  `draw_affected` suppression. The table is direct-mapped, so collisions can
-  evict entries and truncate a reported principal variation without affecting
-  move legality or score use.
+  `draw_affected` suppression. Principal-variation extraction also checks the
+  halfmove clock and repetition context at each followed move, stopping rather
+  than following a legal cached move from another history. The table is
+  direct-mapped, so collisions can evict entries and truncate a reported
+  principal variation without affecting move legality or score use.
 - Draw and terminal handling: threefold repetition and the 50-move rule
   (`halfmove_clock >= 100`) are optional zero-score claim actions for the side
   to move inside the search tree; the side may decline a claim and search

@@ -170,7 +170,7 @@ trunk build
 trunk build --release
 ```
 
-- `cargo test --workspace` currently reports **88 tests** (Engine Core
+- `cargo test --workspace` currently reports **90 tests** (Engine Core
   milestone, correctness revision): app `PlayState`/board unit tests, core unit
   and rules/history integration tests, asset/license integration tests,
   protocol tests, engine unit tests and engine integration tests.
