@@ -217,11 +217,27 @@ trunk build --release
 ```
 
 Trunk compiles the Rust browser binary for `wasm32-unknown-unknown` in release
-mode and writes a static site to `dist/`, including hashed Wasm, JavaScript and
-CSS bundles, copied assets under `dist/assets/`, and copied `LICENSE` and
+mode and writes a static site to `dist/`, including hashed app Wasm, JavaScript
+and CSS bundles, copied assets under `dist/assets/`, and copied `LICENSE` and
 `THIRD_PARTY_NOTICES.md` files. Serve the contents of `dist/` from a static host
 at the site root; there is no server-side runtime. `dist/` and `target/` are
 generated and ignored by Git.
+
+Trunk 0.22.3 emits the dedicated engine worker under stable, unhashed names:
+
+- `dist/engine_worker_loader.js` — module Worker loader shim
+- `dist/engine_worker.js` — wasm-bindgen JavaScript wrapper
+- `dist/engine_worker_bg.wasm` — worker WebAssembly module
+
+Because these filenames do not change between releases, a production host must
+revalidate them on every fetch (for example `Cache-Control: no-cache` with
+`ETag`/`Last-Modified`, or `no-store`) rather than serving them as immutable or
+with long-lived `max-age`. Hashed app assets (`caw-and-check-<hash>.js`,
+`caw-and-check-<hash>_bg.wasm`, and the hashed stylesheet) may use long-lived
+immutable caching. The host must serve `.js` as a JavaScript MIME type and
+`.wasm` as `application/wasm`. Root deployment only is supported and verified;
+subpath deployment is not claimed, and no COOP/COEP headers or SharedArrayBuffer
+support are required for the Worker transport.
 
 ## Documentation
 

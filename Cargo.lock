@@ -176,8 +176,13 @@ name = "caw-and-check"
 version = "0.1.0"
 dependencies = [
  "caw-and-check-core",
+ "caw-and-check-engine-protocol",
+ "caw-and-check-engine-wire",
  "console_error_panic_hook",
+ "js-sys",
  "leptos",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -203,6 +208,28 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "caw-and-check-engine-wire"
+version = "0.1.0"
+dependencies = [
+ "caw-and-check-engine-protocol",
+ "serde",
+ "serde-wasm-bindgen",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "caw-and-check-engine-worker"
+version = "0.1.0"
+dependencies = [
+ "caw-and-check-engine-protocol",
+ "caw-and-check-engine-wire",
+ "console_error_panic_hook",
+ "js-sys",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -1266,6 +1293,17 @@ checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
+]
+
+[[package]]
+name = "serde-wasm-bindgen"
+version = "0.6.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8302e169f0eddcc139c70f139d19d6467353af16f9fce27e8c30158036a1e16b"
+dependencies = [
+ "js-sys",
+ "serde",
+ "wasm-bindgen",
 ]
 
 [[package]]

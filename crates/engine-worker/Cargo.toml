@@ -1,0 +1,22 @@
+[package]
+name = "caw-and-check-engine-worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lazy Web Worker entry point for the Caw & Check engine"
+publish = false
+
+[[bin]]
+name = "engine_worker"
+path = "src/main.rs"
+
+[features]
+transport-probe = ["caw-and-check-engine-wire/transport-probe"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+caw-and-check-engine-protocol.workspace = true
+caw-and-check-engine-wire.workspace = true
+console_error_panic_hook.workspace = true
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["DedicatedWorkerGlobalScope", "MessageEvent"] }

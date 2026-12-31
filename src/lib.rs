@@ -13,6 +13,8 @@
 
 pub mod board;
 pub mod components;
+#[cfg(target_arch = "wasm32")]
+pub mod engine;
 pub mod play;
 
 /// Root application component for the Caw & Check shell.

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Caw &amp; Check engine transport probe</title>
+  </head>
+  <body>
+    <main id="probe-fixture">
+      <h1>Engine transport probe</h1>
+      <p>Test-only fixture. This build includes the transport-probe feature.</p>
+    </main>
+    <link
+      data-trunk
+      rel="rust"
+      href="../../../Cargo.toml"
+      data-bin="caw-and-check"
+      data-type="main"
+      data-cargo-features="transport-probe"
+    />
+    <link
+      data-trunk
+      rel="rust"
+      href="../../../crates/engine-worker/Cargo.toml"
+      data-bin="engine_worker"
+      data-type="worker"
+      data-loader-shim
+      data-bindgen-target="web"
+      data-cargo-features="transport-probe"
+    />
+  </body>
+</html>
