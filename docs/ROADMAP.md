@@ -77,10 +77,12 @@ Implemented, verified and documented on `feat/engine-core`, targeting
   request/generation/game/ply correlation for stale-result rejection.
 - `caw-and-check-engine`: pure-Rust baseline using only core as its rules
   source — iterative-deepening alpha-beta/PVS, quiescence with check evasions,
-  fixed 4 MiB transposition table, move ordering, classical tapered evaluation,
-  repetition/move-count draw awareness, limits/cancellation and a legal
-  fallback move. Registry contains only the unnumbered `preview-baseline`
-  profile.
+  fixed 4 MiB transposition table budget with repetition-context-guarded score
+  cutoffs, move ordering, classical tapered evaluation, optional claimable-draw
+  handling inside search, automatic draw/checkmate precedence, limits/
+  cancellation and a legal fallback move. The root never claims a draw or
+  returns a claim action. Registry contains only the unnumbered
+  `preview-baseline` profile.
 - Native unit and integration tests, a native release benchmark, Wasm library
   compilation checks and ADR-0008. RustyNNUE remains research/reference only and
   is not integrated.

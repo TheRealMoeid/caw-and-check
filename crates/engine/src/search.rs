@@ -1,5 +1,17 @@
 //! Iterative-deepening alpha-beta/PVS search with quiescence and a
 //! transposition table.
+//!
+//! Transposition-table score cutoffs require the position key, halfmove clock,
+//! generation and a fingerprint of the repetition-relevant history suffix to
+//! match. Cached moves are still reused for ordering across contexts because a
+//! move legal in a position remains safe to try first.
+//!
+//! Claimable threefold-repetition and 50-move draws are optional zero-score
+//! actions for the side to move inside the search tree: the side may claim or
+//! continue searching legal moves. Automatic fivefold-repetition, 75-move and
+//! insufficient-material draws end the search immediately unless checkmate
+//! takes precedence. The root never claims a draw and searches legal moves
+//! only; a claimable root position is therefore not treated as terminal.
 
 use caw_and_check_core::pieces::{Color, PieceKind};
 use caw_and_check_core::position::{Move, Position};
@@ -34,21 +46,15 @@ type History = [[[u32; 64]; 64]; 2];
 #[derive(Debug, Clone, Copy)]
 struct NodeResult {
     score: i32,
-    /// True if any searched line ended in a repetition/move-count draw whose
-    /// value depends on the current path. Such results must not be cached.
-    draw_affected: bool,
 }
 
 impl NodeResult {
-    const fn new(score: i32, draw_affected: bool) -> Self {
-        Self {
-            score,
-            draw_affected,
-        }
+    const fn new(score: i32) -> Self {
+        Self { score }
     }
 
     const fn aborted() -> Self {
-        Self::new(0, false)
+        Self::new(0)
     }
 }
 
@@ -76,6 +82,7 @@ pub(crate) fn search_position(
     if path.last() != Some(&root_key) {
         path.push(root_key);
     }
+    let root_context = repetition_context_state(&path, position.halfmove_clock());
 
     let repetitions = repetition_count(&path);
     let terminal = root_moves.is_empty()
@@ -101,7 +108,16 @@ pub(crate) fn search_position(
     }
 
     let fallback = root_moves.as_slice()[0];
-    let mut searcher = Searcher::new(table, generation, clock, cancel, start_ms, limits, path);
+    let mut searcher = Searcher::new(
+        table,
+        generation,
+        clock,
+        cancel,
+        start_ms,
+        limits,
+        path,
+        root_context,
+    );
     let outcome = searcher.run(position, root_moves.as_slice(), fallback);
 
     let elapsed_ms = searcher.sample_elapsed();
@@ -146,11 +162,13 @@ struct Searcher<'a> {
     stopped: Option<SearchStopReason>,
     elapsed_ms: u64,
     path: Vec<u64>,
+    contexts: Vec<u64>,
     killers: Killers,
     history: History,
 }
 
 impl<'a> Searcher<'a> {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         table: &'a mut TranspositionTable,
         generation: u32,
@@ -159,6 +177,7 @@ impl<'a> Searcher<'a> {
         start_ms: u64,
         limits: ResolvedLimits,
         path: Vec<u64>,
+        root_context: u64,
     ) -> Self {
         Self {
             table,
@@ -173,9 +192,33 @@ impl<'a> Searcher<'a> {
             stopped: None,
             elapsed_ms: 0,
             path,
+            contexts: vec![root_context],
             killers: [[None; 2]; MAX_SEARCH_PLY],
             history: [[[0; 64]; 64]; 2],
         }
+    }
+
+    fn current_context(&self) -> u64 {
+        self.contexts
+            .last()
+            .copied()
+            .unwrap_or(REPETITION_CONTEXT_SEED)
+    }
+
+    fn extend_path(&mut self, child: &Position) {
+        let key = child.position_key();
+        let state = if child.halfmove_clock() == 0 {
+            fold_repetition_context(REPETITION_CONTEXT_SEED, key)
+        } else {
+            fold_repetition_context(self.current_context(), key)
+        };
+        self.path.push(key);
+        self.contexts.push(state);
+    }
+
+    fn truncate_path(&mut self) {
+        self.path.pop();
+        self.contexts.pop();
     }
 
     fn sample_elapsed(&mut self) -> u64 {
@@ -211,7 +254,13 @@ impl<'a> Searcher<'a> {
         false
     }
 
-    fn is_draw_condition(&self, position: &Position) -> bool {
+    fn is_automatic_draw(&self, position: &Position) -> bool {
+        position.halfmove_clock() >= 150
+            || position.is_insufficient_material()
+            || repetition_count(&self.path) >= 5
+    }
+
+    fn is_claimable_draw(&self, position: &Position) -> bool {
         position.halfmove_clock() >= 100 || repetition_count(&self.path) >= 3
     }
 
@@ -263,6 +312,7 @@ impl<'a> Searcher<'a> {
 
         let root_key = root.position_key();
         let root_halfmove = root.halfmove_clock();
+        let root_context = self.current_context();
 
         for depth in 1..=self.limits.max_depth {
             let elapsed = self.sample_elapsed();
@@ -293,7 +343,6 @@ impl<'a> Searcher<'a> {
             let beta = INF;
             let mut best_iter_score = -INF;
             let mut best_iter_move = fallback;
-            let mut iter_draw_affected = false;
             let mut move_index = 0usize;
 
             let mut tt_move = None;
@@ -305,7 +354,7 @@ impl<'a> Searcher<'a> {
             let mut picker = MovePicker::new(root_moves, root, tt_move, [None, None], side, false);
             while let Some(mv) = picker.next(&self.history) {
                 let child = root.play_generated(mv);
-                self.path.push(child.position_key());
+                self.extend_path(&child);
                 let result = if move_index == 0 {
                     self.negamax(&child, depth - 1, 1, -beta, -alpha)
                 } else {
@@ -316,11 +365,10 @@ impl<'a> Searcher<'a> {
                         self.negamax(&child, depth - 1, 1, -beta, -alpha)
                     }
                 };
-                self.path.pop();
+                self.truncate_path();
                 if self.stopped.is_some() {
                     break;
                 }
-                iter_draw_affected |= result.draw_affected;
                 let score = -result.score;
                 move_index += 1;
                 if score > best_iter_score {
@@ -342,17 +390,16 @@ impl<'a> Searcher<'a> {
             completed_depth = depth;
             best_move = best_iter_move;
             best_score = Some(best_iter_score);
-            if !iter_draw_affected
-                && self.table.store(
-                    root_key,
-                    depth,
-                    best_iter_score,
-                    Some(best_iter_move),
-                    Bound::Exact,
-                    root_halfmove,
-                    self.generation,
-                )
-            {
+            if self.table.store(
+                root_key,
+                depth,
+                best_iter_score,
+                Some(best_iter_move),
+                Bound::Exact,
+                root_halfmove,
+                root_context,
+                self.generation,
+            ) {
                 self.table_stores += 1;
             }
 
@@ -395,29 +442,30 @@ impl<'a> Searcher<'a> {
             return NodeResult::aborted();
         }
         if ply >= MAX_SEARCH_PLY {
-            return NodeResult::new(evaluate(position), false);
+            return NodeResult::new(evaluate(position));
         }
 
-        if self.is_draw_condition(position) {
-            if position.is_check() {
-                let legal = position.legal_moves_list();
-                if legal.is_empty() {
-                    return NodeResult::new(-MATE_SCORE + ply as i32, false);
-                }
+        if self.is_automatic_draw(position) {
+            if position.is_check() && position.legal_moves_list().is_empty() {
+                return NodeResult::new(-MATE_SCORE + ply as i32);
             }
-            return NodeResult::new(0, true);
-        }
-        if position.is_insufficient_material() {
-            return NodeResult::new(0, false);
+            return NodeResult::new(0);
         }
 
         let key = position.position_key();
         let halfmove = position.halfmove_clock();
+        let context = self.current_context();
+        let claimable = self.is_claimable_draw(position);
         let mut tt_move = None;
         if let Some(entry) = self.table.probe(key, self.generation) {
             self.table_hits += 1;
+            // A cached move is legal for this position and is useful for
+            // ordering even when its score belongs to another history context.
             tt_move = entry.best_move;
-            if u32::from(entry.halfmove_clock) == halfmove && entry.depth >= depth {
+            if u32::from(entry.halfmove_clock) == halfmove
+                && entry.repetition_context == context
+                && entry.depth >= depth
+            {
                 let score = score_from_tt(entry.score, ply);
                 let cutoff = match entry.bound {
                     Bound::Exact => Some(score),
@@ -426,7 +474,7 @@ impl<'a> Searcher<'a> {
                     Bound::Lower | Bound::Upper => None,
                 };
                 if let Some(score) = cutoff {
-                    return NodeResult::new(score, false);
+                    return NodeResult::new(score);
                 }
             }
         }
@@ -438,21 +486,27 @@ impl<'a> Searcher<'a> {
             } else {
                 0
             };
-            return NodeResult::new(score, false);
+            return NodeResult::new(score);
         }
 
+        if claimable && 0 >= beta {
+            return NodeResult::new(0);
+        }
         let alpha_orig = alpha;
+        if claimable && alpha < 0 {
+            alpha = 0;
+        }
+
         let side = color_index(position.side_to_move());
         let killers = self.killers[ply];
         let mut picker = MovePicker::new(&moves, position, tt_move, killers, side, false);
         let mut best_score = -INF;
         let mut best_move = None;
-        let mut draw_affected = false;
         let mut move_index = 0usize;
 
         while let Some(mv) = picker.next(&self.history) {
             let child = position.play_generated(mv);
-            self.path.push(child.position_key());
+            self.extend_path(&child);
             let result = if move_index == 0 {
                 self.negamax(&child, depth - 1, ply + 1, -beta, -alpha)
             } else {
@@ -463,11 +517,10 @@ impl<'a> Searcher<'a> {
                     self.negamax(&child, depth - 1, ply + 1, -beta, -alpha)
                 }
             };
-            self.path.pop();
+            self.truncate_path();
             if self.stopped.is_some() {
                 return NodeResult::aborted();
             }
-            draw_affected |= result.draw_affected;
             let score = -result.score;
             move_index += 1;
             if score > best_score {
@@ -488,27 +541,31 @@ impl<'a> Searcher<'a> {
         if self.stopped.is_some() {
             return NodeResult::aborted();
         }
-        if !draw_affected {
-            let bound = if best_score <= alpha_orig {
-                Bound::Upper
-            } else if best_score >= beta {
-                Bound::Lower
-            } else {
-                Bound::Exact
-            };
-            if self.table.store(
-                key,
-                depth,
-                score_to_tt(best_score, ply),
-                best_move,
-                bound,
-                halfmove,
-                self.generation,
-            ) {
-                self.table_stores += 1;
-            }
+        let score = if claimable {
+            best_score.max(0)
+        } else {
+            best_score
+        };
+        let bound = if score <= alpha_orig {
+            Bound::Upper
+        } else if score >= beta {
+            Bound::Lower
+        } else {
+            Bound::Exact
+        };
+        if self.table.store(
+            key,
+            depth,
+            score_to_tt(score, ply),
+            best_move,
+            bound,
+            halfmove,
+            context,
+            self.generation,
+        ) {
+            self.table_stores += 1;
         }
-        NodeResult::new(best_score, draw_affected)
+        NodeResult::new(score)
     }
 
     fn quiescence(
@@ -522,20 +579,14 @@ impl<'a> Searcher<'a> {
             return NodeResult::aborted();
         }
         if ply >= MAX_SEARCH_PLY {
-            return NodeResult::new(evaluate(position), false);
+            return NodeResult::new(evaluate(position));
         }
 
-        if self.is_draw_condition(position) {
-            if position.is_check() {
-                let legal = position.legal_moves_list();
-                if legal.is_empty() {
-                    return NodeResult::new(-MATE_SCORE + ply as i32, false);
-                }
+        if self.is_automatic_draw(position) {
+            if position.is_check() && position.legal_moves_list().is_empty() {
+                return NodeResult::new(-MATE_SCORE + ply as i32);
             }
-            return NodeResult::new(0, true);
-        }
-        if position.is_insufficient_material() {
-            return NodeResult::new(0, false);
+            return NodeResult::new(0);
         }
 
         let in_check = position.is_check();
@@ -546,32 +597,35 @@ impl<'a> Searcher<'a> {
             } else {
                 0
             };
-            return NodeResult::new(score, false);
+            return NodeResult::new(score);
         }
 
+        let claimable = self.is_claimable_draw(position);
         let stand_pat = if in_check { -INF } else { evaluate(position) };
-        let mut best_score = stand_pat;
-        if !in_check {
-            if stand_pat >= beta {
-                return NodeResult::new(stand_pat, false);
+        let mut best_score = if claimable {
+            stand_pat.max(0)
+        } else {
+            stand_pat
+        };
+        if !in_check || claimable {
+            if best_score >= beta {
+                return NodeResult::new(best_score);
             }
-            if stand_pat > alpha {
-                alpha = stand_pat;
+            if best_score > alpha {
+                alpha = best_score;
             }
         }
 
         let side = color_index(position.side_to_move());
         let mut picker = MovePicker::new(&moves, position, None, [None, None], side, !in_check);
-        let mut draw_affected = false;
         while let Some(mv) = picker.next(&self.history) {
             let child = position.play_generated(mv);
-            self.path.push(child.position_key());
+            self.extend_path(&child);
             let result = self.quiescence(&child, ply + 1, -beta, -alpha);
-            self.path.pop();
+            self.truncate_path();
             if self.stopped.is_some() {
                 return NodeResult::aborted();
             }
-            draw_affected |= result.draw_affected;
             let score = -result.score;
             if score > best_score {
                 best_score = score;
@@ -583,7 +637,7 @@ impl<'a> Searcher<'a> {
                 }
             }
         }
-        NodeResult::new(best_score, draw_affected)
+        NodeResult::new(best_score)
     }
 
     fn record_cutoff(&mut self, ply: usize, side: usize, mv: Move, depth: u8) {
@@ -743,6 +797,38 @@ fn repetition_count(path: &[u64]) -> u8 {
     count
 }
 
+/// Seed for the rolling fingerprint of repetition-relevant history.
+const REPETITION_CONTEXT_SEED: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// Mixes one position key into a repetition-context fingerprint.
+fn fold_repetition_context(state: u64, key: u64) -> u64 {
+    let mut hash = state ^ key.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    hash = hash.rotate_left(27).wrapping_mul(0x3c79_ac49_2ba7_b653);
+    hash = hash.wrapping_add(0x1c69_b3f7_4ac4_ae35);
+    hash ^ (hash >> 31)
+}
+
+/// Fingerprints the history suffix that can affect repetition and move-count
+/// results from the current position onward.
+///
+/// Only positions since the last irreversible (pawn or capture) move can ever
+/// repeat, and the halfmove clock counts exactly those plies. Including the
+/// current position, that suffix has at most `halfmove_clock + 1` keys. Two
+/// nodes with the same position key, halfmove clock and suffix fingerprint have
+/// identical future repetition and fifty-move possibilities for any line.
+fn repetition_context_state(path: &[u64], halfmove_clock: u32) -> u64 {
+    let wanted = usize::try_from(halfmove_clock)
+        .unwrap_or(usize::MAX)
+        .saturating_add(1);
+    let start = path.len().saturating_sub(wanted);
+    let relevant = &path[start..];
+    let mut state = REPETITION_CONTEXT_SEED;
+    for &key in relevant {
+        state = fold_repetition_context(state, key);
+    }
+    state
+}
+
 fn score_to_tt(score: i32, ply: usize) -> i32 {
     if score > MATE_THRESHOLD {
         score + ply as i32
@@ -818,6 +904,201 @@ fn extract_pv(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clock::NeverCancel;
+
+    struct FixedClock;
+
+    impl Clock for FixedClock {
+        fn now_ms(&self) -> u64 {
+            0
+        }
+    }
+
+    fn run_node_in_generation(
+        position: &Position,
+        path: Vec<u64>,
+        table: &mut TranspositionTable,
+        generation: u32,
+        depth: u8,
+        ply: usize,
+    ) -> (i32, u64, u64) {
+        let clock = FixedClock;
+        let limits = ResolvedLimits {
+            max_depth: depth.max(1),
+            max_nodes: Some(10_000_000),
+            soft_time_ms: None,
+            hard_time_ms: None,
+        };
+        let root_context = repetition_context_state(&path, position.halfmove_clock());
+        let mut searcher = Searcher::new(
+            table,
+            generation,
+            &clock,
+            &NeverCancel,
+            0,
+            limits,
+            path,
+            root_context,
+        );
+        let result = searcher.negamax(position, depth, ply, -INF, INF);
+        (result.score, searcher.table_hits, searcher.table_stores)
+    }
+
+    fn run_node(
+        position: &Position,
+        path: Vec<u64>,
+        table: &mut TranspositionTable,
+        depth: u8,
+        ply: usize,
+    ) -> (i32, u64, u64) {
+        let generation = table.begin_search();
+        run_node_in_generation(position, path, table, generation, depth, ply)
+    }
+
+    #[test]
+    fn repetition_context_tracks_only_relevant_history_suffix() {
+        let first = [1, 2, 3, 4, 5, 6];
+        let different_prefix_same_suffix = [99, 98, 3, 4, 5, 6];
+        assert_eq!(
+            repetition_context_state(&first, 2),
+            repetition_context_state(&different_prefix_same_suffix, 2),
+            "with halfmove 2 only the last three keys are relevant"
+        );
+        assert_ne!(
+            repetition_context_state(&first, 4),
+            repetition_context_state(&different_prefix_same_suffix, 4),
+            "a longer reversible window includes the differing prefix"
+        );
+        assert_ne!(
+            repetition_context_state(&first, 2),
+            repetition_context_state(&[1, 2, 3, 4, 5, 7], 2)
+        );
+        assert_eq!(
+            repetition_context_state(&first, 0),
+            repetition_context_state(&[0, 0, 0, 6], 0),
+            "an irreversible move resets the relevant history to the current key"
+        );
+    }
+
+    #[test]
+    fn claimable_draw_is_optional_for_winner_and_loser() {
+        let winner = Position::from_fen("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 100 60").unwrap();
+        let key = winner.position_key();
+        let mut table = TranspositionTable::new(0);
+        let (score, _, _) = run_node(&winner, vec![key], &mut table, 1, 1);
+        assert!(
+            score > MATE_THRESHOLD,
+            "winning side should decline the claim and play mate, got {score}"
+        );
+
+        let loser = Position::from_fen("7k/8/5K2/8/8/8/8/Q7 b - - 100 60").unwrap();
+        let key = loser.position_key();
+        let (score, _, _) = run_node(&loser, vec![key], &mut table, 1, 1);
+        assert_eq!(score, 0, "losing side should prefer the claimable draw");
+
+        let not_claimable = Position::from_fen("7k/8/5K2/8/8/8/8/Q7 b - - 99 60").unwrap();
+        let key = not_claimable.position_key();
+        let (score, _, _) = run_node(&not_claimable, vec![key], &mut table, 1, 1);
+        assert!(
+            score < 0,
+            "without a claim the losing side remains lost, got {score}"
+        );
+    }
+
+    #[test]
+    fn automatic_draws_are_not_optional_and_checkmate_has_precedence() {
+        let mut table = TranspositionTable::new(0);
+
+        let winning_75 = Position::from_fen("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 150 60").unwrap();
+        let key = winning_75.position_key();
+        let (score, _, _) = run_node(&winning_75, vec![key], &mut table, 1, 1);
+        assert_eq!(
+            score, 0,
+            "75-move draw is automatic even with mate available"
+        );
+
+        let winning_fivefold =
+            Position::from_fen("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 8 60").unwrap();
+        let key = winning_fivefold.position_key();
+        let path = vec![key, 11, key, 22, key, 33, key, 44, key];
+        let (score, _, _) = run_node(&winning_fivefold, path, &mut table, 1, 1);
+        assert_eq!(
+            score, 0,
+            "fivefold repetition draw is automatic even with mate available"
+        );
+
+        let mated = Position::from_fen("3R2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 150 60").unwrap();
+        let key = mated.position_key();
+        let (score, _, _) = run_node(&mated, vec![key], &mut table, 1, 1);
+        assert!(
+            score < -MATE_THRESHOLD,
+            "checkmate takes precedence over automatic draw, got {score}"
+        );
+    }
+
+    #[test]
+    fn cached_bound_requires_matching_repetition_context() {
+        let position = Position::from_fen("7k/8/5K2/8/8/8/8/Q7 b - - 4 60").unwrap();
+        let key = position.position_key();
+        let claimable_path = vec![key, 0x1111, key, 0x2222, key];
+        let other_path = vec![0x3333, 0x4444, 0x1111, 0x2222, key];
+        let claimable_context =
+            repetition_context_state(&claimable_path, position.halfmove_clock());
+        let other_context = repetition_context_state(&other_path, position.halfmove_clock());
+        assert_ne!(claimable_context, other_context);
+
+        let mut empty_table = TranspositionTable::new(0);
+        let (claimable_score, _, _) =
+            run_node(&position, claimable_path.clone(), &mut empty_table, 1, 1);
+        let (other_score, _, _) = run_node(&position, other_path.clone(), &mut empty_table, 1, 1);
+        assert_eq!(claimable_score, 0);
+        assert!(
+            other_score < 0,
+            "the same position without the repetition claim is losing, got {other_score}"
+        );
+
+        let mut table = TranspositionTable::new(4096);
+        let generation = table.begin_search();
+        let sentinel = 123_456;
+        assert!(table.store(
+            key,
+            4,
+            sentinel,
+            None,
+            Bound::Exact,
+            position.halfmove_clock(),
+            other_context,
+            generation,
+        ));
+        let (score, hits, _) = run_node_in_generation(
+            &position,
+            claimable_path.clone(),
+            &mut table,
+            generation,
+            1,
+            1,
+        );
+        assert_eq!(
+            score, claimable_score,
+            "a bound from another repetition context must not override the history-dependent result"
+        );
+        assert_eq!(hits, 1, "the entry was still probed for move ordering");
+
+        assert!(table.store(
+            key,
+            4,
+            sentinel,
+            None,
+            Bound::Exact,
+            position.halfmove_clock(),
+            claimable_context,
+            generation,
+        ));
+        let (score, hits, _) =
+            run_node_in_generation(&position, claimable_path, &mut table, generation, 1, 1);
+        assert_eq!(score, sentinel);
+        assert_eq!(hits, 1);
+    }
 
     #[test]
     fn repetition_count_stops_at_five() {

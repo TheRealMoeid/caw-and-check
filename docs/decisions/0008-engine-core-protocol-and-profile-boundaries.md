@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (Engine Core milestone)
 - **Date:** 2026-12-30
+- **Revised:** 2026-12-31 (repetition-aware TT context, optional claimable draws, history validation)
 - **Deciders:** Project owner
 
 ## Context
@@ -47,6 +48,9 @@ rewriting the UI. Relevant constraints:
    separate validated identifier; `MAX_SEARCH_DEPTH = 32` is an abuse/stack
    bound, not a difficulty ceiling. Every response echoes `request_id`,
    `generation`, `game_id` and `ply` for stale-result rejection.
+   `history_keys` must be non-empty, end with the current position key, and
+   have length exactly `ply + 1`; malformed histories are rejected with
+   `InvalidHistoryKeys`.
 3. **`caw-and-check-engine`** is a pure-Rust baseline implementation that
    depends only on core and protocol. It has no Leptos, DOM, threading,
    persistence or character dependency. `Clock` and `CancellationToken` are
@@ -63,17 +67,31 @@ rewriting the UI. Relevant constraints:
   quiescence, transposition table, MVV-LVA/killer/history move ordering and a
   classical tapered evaluation (material, mirrored piece-square tables, bishop
   pair, doubled/isolated pawns, small tempo bonus).
-- Transposition table is fixed at construction: default **4 MiB**, rounded down
-  to a power-of-two slot count, generation-tagged, full-key verified and
-  halfmove-clock matched; zero bytes disables it. Draw-affected nodes are not
-  cached. It is direct-mapped, so collisions can evict entries and truncate a
-  reported principal variation without affecting move legality or score use.
-- Draw and terminal handling: repetition (3-fold in tree, 5-fold terminal at
-  root) and 50-move claims (100 halfmoves in tree) are scored as draws inside
-  search, while checkmate still takes precedence when the side to move is in
-  check with no legal reply; the 75-move rule (150 halfmoves), insufficient
-  material and no legal root move are terminal. Claimable draws at the root are
-  not treated as automatic game end.
+- Transposition table is fixed at construction from a **4 MiB budget**, rounded
+  down to a power-of-two slot count and entry allocation (currently 2.5 MiB /
+  65,536 entries with the 40-byte context-aware entry). It is generation-tagged,
+  full-key verified, and halfmove-clock plus repetition-context fingerprinted;
+  zero bytes disables it. Score cutoffs require the context fingerprint to
+  match, while cached `best_move` remains usable for ordering across contexts
+  because a legal move is still legal in the same position. All nodes,
+  including root entries, may be cached with that context; there is no
+  `draw_affected` suppression. The table is direct-mapped, so collisions can
+  evict entries and truncate a reported principal variation without affecting
+  move legality or score use.
+- Draw and terminal handling: threefold repetition and the 50-move rule
+  (`halfmove_clock >= 100`) are optional zero-score claim actions for the side
+  to move inside the search tree; the side may decline a claim and search
+  legal moves, so a winning side plays on and a losing side may claim. Fivefold
+  repetition, the 75-move rule (`halfmove_clock >= 150`) and insufficient
+  material are automatic draws that score zero immediately unless the side to
+  move is checkmated (checkmate has precedence even when a quiet mating move
+  crosses the 50-move or 75-move threshold). At the root, no legal move
+  (checkmate/stalemate), insufficient material, 75-move or fivefold repetition
+  is terminal and returns no move. Claimable draws at the root are not terminal
+  and the root never returns or executes a draw-claim action; it searches legal
+  moves only. Claimable internal-node actions model the option to claim, but
+  intended-move claims and a root claim action remain outside the engine/UI
+  scope.
 - Limits: maximum depth, maximum nodes, soft time (between iterations) and
   hard time (inside search), plus cooperative cancellation. A valid request
   always returns either a legal move or a structured error; zero budgets and
@@ -105,31 +123,32 @@ rewriting the UI. Relevant constraints:
 
 ## Early Performance Assessment
 
-Measured on 2026-12-30 with a native release build on Windows 11 Pro (build
+Measured on 2026-12-31 with a native release build on Windows 11 Pro (build
 26200), AMD Ryzen 7 6800H (8 cores/16 logical threads, 3.2 GHz max), 15.2 GB
-usable RAM, Rust 1.100.1, default 4 MiB table, single-threaded search. These
-are development observations, not guarantees; WebAssembly/browser speed was not
-yet measured (only compilation was checked).
+usable RAM, Rust 1.100.1, default 4 MiB table budget (actual allocation reported
+by `engine-bench`: 2,621,440 bytes / 65,536 entries), single-threaded search.
+These are development observations, not guarantees; WebAssembly/browser speed
+was not yet measured (only compilation was checked).
 
 Depth 6 (`engine-bench` defaults, soft 60 s / hard 120 s / 10M node cap; all
 positions completed depth 6):
 
 | Position | Time | Nodes | Best move | Score |
 | --- | ---: | ---: | --- | --- |
-| startpos | 36 ms | 58,666 | `b1c3` | +10 cp |
-| kiwipete | 322 ms | 500,219 | `e2a6` | +44 cp |
-| scholar's mate in 1 | 95 ms | 190,260 | `h5f7` | mate in 1 |
-| middlegame | 293 ms | 497,494 | `d3d4` | +23 cp |
-| pawn endgame | 1 ms | 4,152 | `d4e5` | +45 cp |
-| queen endgame | 6 ms | 23,988 | `e1e2` | +960 cp |
+| startpos | 39 ms | 60,757 | `b1c3` | +10 cp |
+| kiwipete | 376 ms | 558,808 | `e2a6` | +44 cp |
+| scholar's mate in 1 | 121 ms | 223,449 | `h5f7` | mate in 1 |
+| middlegame | 359 ms | 575,643 | `d3d4` | +23 cp |
+| pawn endgame | 1 ms | 4,689 | `d4e5` | +45 cp |
+| queen endgame | 13 ms | 42,679 | `e1e2` | +960 cp |
 
 Depth 7 (soft 10 s / hard 20 s / 3M node cap; all completed depth 7):
-startpos 261 ms / 403,092 nodes (`e2e4`, +25 cp); kiwipete 1,647 ms / 2,393,341
+startpos 269 ms / 448,354 nodes (`e2e4`, +25 cp); kiwipete 1,790 ms / 2,671,527
 nodes (`d5e6`, +26 cp; PV truncated to one move by table eviction); scholar's
-mate 524 ms / 787,112 nodes (mate in 1); middlegame 1,999 ms / 2,112,791 nodes
-(`d3d4`, +13 cp); pawn endgame 8 ms / 9,956 nodes (`d4e5`, +40 cp); queen
-endgame 76 ms / 137,327 nodes (`e1e2`, +958 cp). Native throughput was roughly
-1.0–2.0 million nodes/second in this sample.
+mate 478 ms / 856,834 nodes (mate in 1); middlegame 2,346 ms / 2,271,645 nodes
+(`d3d4`, +13 cp); pawn endgame 6 ms / 12,319 nodes (`d4e5`, +40 cp); queen
+endgame 272 ms / 394,790 nodes (`e1e2`, +958 cp). Native throughput was roughly
+0.97–1.85 million nodes/second in this sample.
 
 Assessment: the baseline is fast enough and sound enough to proceed with the
 bounded worker integration and preview opponent milestone, and to serve as a

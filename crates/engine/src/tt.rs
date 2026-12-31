@@ -26,6 +26,7 @@ pub(crate) struct TTEntry {
     pub(crate) score: i32,
     pub(crate) depth: u8,
     pub(crate) halfmove_clock: u16,
+    pub(crate) repetition_context: u64,
     pub(crate) bound: Bound,
     pub(crate) generation: u32,
     pub(crate) valid: bool,
@@ -39,6 +40,7 @@ impl Default for TTEntry {
             score: 0,
             depth: 0,
             halfmove_clock: 0,
+            repetition_context: 0,
             bound: Bound::Upper,
             generation: 0,
             valid: false,
@@ -135,6 +137,7 @@ impl TranspositionTable {
         best_move: Option<Move>,
         bound: Bound,
         halfmove_clock: u32,
+        repetition_context: u64,
         generation: u32,
     ) -> bool {
         if self.entries.is_empty() {
@@ -155,6 +158,7 @@ impl TranspositionTable {
             score,
             depth,
             halfmove_clock: halfmove_clock.min(u32::from(u16::MAX)) as u16,
+            repetition_context,
             bound,
             generation,
             valid: true,
@@ -192,10 +196,12 @@ mod tests {
         let mut table = TranspositionTable::new(1024);
         let generation = table.begin_search();
         assert!(table.probe(0x1234, generation).is_none());
-        table.store(0x1234, 3, 42, None, Bound::Exact, 0, generation);
+        table.store(0x1234, 3, 42, None, Bound::Exact, 7, 0xabcd, generation);
         let entry = table.probe(0x1234, generation).unwrap();
         assert_eq!(entry.depth, 3);
         assert_eq!(entry.score, 42);
+        assert_eq!(entry.halfmove_clock, 7);
+        assert_eq!(entry.repetition_context, 0xabcd);
         assert!(table.probe(0x1234, generation + 1).is_none());
 
         // A colliding index with a different full key must not match.
@@ -204,5 +210,25 @@ mod tests {
 
         let next_generation = table.begin_search();
         assert!(table.probe(0x1234, next_generation).is_none());
+    }
+
+    #[test]
+    fn equal_key_replacement_respects_depth_but_allows_other_contexts() {
+        let mut table = TranspositionTable::new(1024);
+        let generation = table.begin_search();
+        assert!(table.store(0x99, 2, 10, None, Bound::Exact, 4, 0x1111, generation));
+        // A shallower result from another repetition context must not evict
+        // the deeper entry; the context is checked by the search, not here.
+        assert!(!table.store(0x99, 1, 20, None, Bound::Exact, 4, 0x2222, generation));
+        let kept = table.probe(0x99, generation).unwrap();
+        assert_eq!(kept.depth, 2);
+        assert_eq!(kept.repetition_context, 0x1111);
+
+        // An equally deep result from another context replaces the slot.
+        assert!(table.store(0x99, 2, 30, None, Bound::Lower, 4, 0x2222, generation));
+        let replaced = table.probe(0x99, generation).unwrap();
+        assert_eq!(replaced.score, 30);
+        assert_eq!(replaced.repetition_context, 0x2222);
+        assert_eq!(replaced.bound, Bound::Lower);
     }
 }

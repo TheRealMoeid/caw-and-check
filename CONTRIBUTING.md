@@ -104,8 +104,14 @@ file for the application.
   traits so behavior is testable deterministically; native-only code (such as
   `SystemClock`) must stay behind target gating so the protocol and engine
   libraries keep compiling for `wasm32-unknown-unknown`.
-- Keep memory bounds explicit (fixed transposition table, default 4 MiB) and
-  preserve legal fallback/structured errors under all limits and cancellation.
+- Keep memory bounds explicit (fixed transposition table, default 4 MiB
+  budget) and preserve legal fallback/structured errors under all limits and
+  cancellation. TT score cutoffs must require matching position key, halfmove
+  clock and repetition-context fingerprint; cached moves may still be used for
+  ordering. Claimable threefold/50-move draws are optional zero-score actions
+  inside search, automatic draws and checkmate precedence remain mandatory, and
+  the root search must not claim a draw or return a claim action. Requests must
+  supply history keys of length `ply + 1` ending at the current key.
 - The browser app consumes the protocol only; future browser execution is
   planned as a lazy-loaded Wasm engine in a Web Worker with **no main-thread
   fallback**. Do not add worker/computer-opponent code outside the approved
@@ -164,10 +170,10 @@ trunk build
 trunk build --release
 ```
 
-- `cargo test --workspace` currently reports **81 tests** (Engine Core
-  milestone): app `PlayState`/board unit tests, core unit and rules/history
-  integration tests, asset/license integration tests, protocol tests, engine
-  unit tests and engine integration tests.
+- `cargo test --workspace` currently reports **88 tests** (Engine Core
+  milestone, correctness revision): app `PlayState`/board unit tests, core unit
+  and rules/history integration tests, asset/license integration tests,
+  protocol tests, engine unit tests and engine integration tests.
 - Engine/protocol changes must also pass the `wasm32-unknown-unknown` library
   check above. `cargo run --release -p caw-and-check-engine --bin engine-bench`
   is an optional native development benchmark, not a correctness gate; record

@@ -59,9 +59,11 @@ yet wired to the browser UI:
 - **Implemented (Engine Core milestone):** pure-Rust `caw-and-check-engine`
   using only `caw-and-check-core` as its rules source: iterative-deepening
   alpha-beta/PVS, quiescence with check evasions, fixed 4 MiB transposition
-  table, move ordering, classical tapered evaluation, repetition/move-count
-  draw awareness, deterministic limits/cancellation and legal fallback move.
-  It compiles for native and `wasm32-unknown-unknown` library targets.
+  table budget with repetition-context-guarded score cutoffs, move ordering,
+  classical tapered evaluation, optional claimable-draw handling in search,
+  automatic draw/checkmate precedence, deterministic limits/cancellation and
+  legal fallback move. Its root search never claims a draw or returns a claim
+  action. It compiles for native and `wasm32-unknown-unknown` library targets.
 - **Implemented (Engine Core milestone):** a registry containing only the
   unnumbered `preview-baseline` profile (no 30-level ladder, no NNUE, no
   threads/books/tablebases), core engine-support APIs (`MoveList`,
@@ -190,10 +192,10 @@ cargo run --release -p caw-and-check-engine --bin engine-bench
 ```
 
 At the Engine Core milestone, `cargo test --workspace` reports
-**81 passed, 0 failed**: 10 app unit tests (8 `PlayState` controller tests and 2
+**88 passed, 0 failed**: 10 app unit tests (8 `PlayState` controller tests and 2
 board keyboard/roving-tabindex helper tests), 6 asset/license integration
 tests, 8 core unit tests, 12 rules integration tests, 13 history/draw
-integration tests, 4 protocol tests, 11 engine unit tests, 17 engine
+integration tests, 4 protocol tests, 16 engine unit tests, 19 engine
 integration tests and 0 doc tests. The engine/protocol libraries also pass
 `cargo check --target wasm32-unknown-unknown`, and the native release benchmark
 is documented in [ADR-0008](docs/decisions/0008-engine-core-protocol-and-profile-boundaries.md).

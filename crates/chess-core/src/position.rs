@@ -186,8 +186,15 @@ impl MoveList {
     fn from_shakmaty(moves: shakmaty::MoveList, side: shakmaty::Color) -> Self {
         let mut inner = ArrayVec::new();
         for mv in moves {
-            // SAFETY: capacity equals Shakmaty's proven upper bound.
-            let _ = inner.try_push(wrap_move(mv, side));
+            // Capacity equals Shakmaty's proven upper bound; failing to push
+            // means that invariant no longer holds and truncating the list
+            // would silently corrupt legal-move generation.
+            if inner.try_push(wrap_move(mv, side)).is_err() {
+                panic!(
+                    "legal move list exceeded MAX_LEGAL_MOVES ({MAX_LEGAL_MOVES}); \
+                     Shakmaty move-list capacity invariant violated"
+                );
+            }
         }
         Self { inner }
     }

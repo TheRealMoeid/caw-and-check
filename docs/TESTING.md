@@ -13,9 +13,9 @@ or verification procedures change.
 | Core history/draw integration tests (13) | FIDE repetition equality/hashing for counters/en passant/castling; SAN/snapshot records; clamped read-only review cursor; takeback truncation and unrated flag; takeback from checkmate; stale move rejection; threefold claim and count restoration after takeback; fivefold automatic draw; 50-move claim and 75-move automatic draw; checkmate precedence over 75-move draw; insufficient-material FEN start; rejected claims; promotion history | `crates/chess-core/tests/history.rs` |
 | App unit tests (10) | `PlayState` (8): selection/legal targets and live move updates; review navigation read-only isolation; active-square tracking across moves/review/takeback/reset; explicit promotion choice; cancellation restores destination without playing the move; check/checkmate king-square highlighting; takeback confirmation/unrated marking; status text for ongoing/checkmate/draw. Board helpers (2): arrow-key movement/clamping at board edges; roving tabindex exposes exactly one tabbable square | `src/play.rs`, `src/board.rs` |
 | Asset/license integration tests (6) | All 12 Sahne SVGs exist with original `viewBox="0 0 100 100"` and no remote references; MIT-0 license is preserved; `Untitled.png` is a real PNG with 517 × 609 dimensions; shell/license assets exist and are non-empty; `LICENSE` and `THIRD_PARTY_NOTICES.md` are copied by Trunk and embedded in the About dialog; runtime sources (`src/`, `styles/`) contain no `http://` or `https://` URLs | `tests/foundation_assets.rs` |
-| Protocol tests (4) | `LevelId` restricted to 1–30 (including JSON rejection of 31); `ProfileId` validation and string serialization; request/success-response JSON round-trip; error response preserves request/generation/game/ply identity | `crates/engine-protocol/src/lib.rs` |
-| Engine unit tests (11) | Evaluation colour symmetry, material monotonicity/bishop pair and tempo bonus; built-in registry contains only unnumbered `preview-baseline`; numbered levels 1–30 supported by the model; duplicate ids/levels and invalid defaults rejected; request overrides and explicit zeros; mate score TT adjustment/conversion; repetition count cap; TT allocation bound/zero-disable and generation/full-key verification | `crates/engine/src/eval.rs`, `profile.rs`, `search.rs`, `tt.rs` |
-| Engine integration tests (17) | Mate-in-one; checkmate precedence at halfmove 99/149; KQK forced mate; free-piece capture; queen promotion; legal balanced start position; zero depth/node/soft/hard budgets return legal fallback; cancellation before/during search; hard and soft fake-clock deadlines; node ceiling never exceeded; determinism across engine reuse/fresh engine/TT disabled; terminal positions (checkmate, stalemate, insufficient material, 75-move, fivefold root); claimable root draws; 50-move avoidance; structured invalid-request errors and recovery | `crates/engine/tests/engine.rs` |
+| Protocol tests (4) | `LevelId` restricted to 1–30 (including JSON rejection of 31); `ProfileId` validation and string serialization; request/success-response JSON round-trip with a structurally valid `ply`/`history_keys` shape; error response preserves request/generation/game/ply identity | `crates/engine-protocol/src/lib.rs` |
+| Engine unit tests (16) | Evaluation colour symmetry, material monotonicity/bishop pair and tempo bonus; built-in registry contains only unnumbered `preview-baseline`; numbered levels 1–30 supported by the model; duplicate ids/levels and invalid defaults rejected; request overrides and explicit zeros; mate score TT adjustment/conversion; repetition count cap; repetition-context suffix relevance; optional claimable draws for winner/loser; automatic draws and checkmate precedence; stale-context bound rejection and matching-context cutoff; TT allocation bound/zero-disable, generation/full-key verification, context field and depth replacement | `crates/engine/src/eval.rs`, `profile.rs`, `search.rs`, `tt.rs` |
+| Engine integration tests (19) | Mate-in-one; quiet-move checkmate precedence at halfmove 99/149; KQK forced mate; free-piece capture; queen promotion; legal balanced start position; zero depth/node/soft/hard budgets return legal fallback; cancellation before/during search; hard and soft fake-clock deadlines; node ceiling never exceeded; determinism across engine reuse/fresh engine/TT disabled; terminal positions (checkmate, stalemate, insufficient material, 75-move, fivefold root); claimable root draws with structurally valid histories; same FEN reached by different move sequences (fivefold terminal vs threefold claimable); repetition-history search with TT on/off agreement; 50-move avoidance; invalid history lengths (`ply` mismatch and `u32::MAX`) and other structured invalid-request errors/recovery | `crates/engine/tests/engine.rs` |
 | Format check | Rust code matches `rustfmt` | `cargo fmt --all -- --check` |
 | Lint check | Workspace has no warnings under Clippy across all targets | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Documentation build | Public Rust API docs build without dependency docs and with warnings denied (including missing docs) | `$env:RUSTDOCFLAGS = "-D warnings"; cargo doc --workspace --no-deps` |
@@ -92,36 +92,45 @@ site to `dist/`. Neither `target/` nor `dist/` is committed.
 
 ## Current Results (Engine Core Milestone)
 
-Recorded on 2026-12-30 on Windows 11 Pro (build 26200), AMD Ryzen 7 6800H
+Recorded on 2026-12-31 on Windows 11 Pro (build 26200), AMD Ryzen 7 6800H
 (8 cores/16 logical threads, 3.2 GHz max), 15.2 GB usable RAM, Rust 1.100.1,
-Cargo 1.100.1 and Trunk 0.22.3:
+Cargo 1.100.1 and Trunk 0.22.3 (correctness revision of the Engine Core
+milestone):
 
 | Command | Result |
 | --- | --- |
 | `cargo fmt --all -- --check` | Passed with no diff |
-| `cargo test --workspace` | **81 passed, 0 failed** — 10 app unit tests (8 `PlayState`, 2 board keyboard/roving helpers), 6 asset/license integration tests, 8 core unit tests, 12 rules integration tests, 13 history/draw integration tests, 4 protocol tests, 11 engine unit tests, 17 engine integration tests, 0 doc tests |
+| `cargo test --workspace` | **88 passed, 0 failed** — 10 app unit tests (8 `PlayState`, 2 board keyboard/roving helpers), 6 asset/license integration tests, 8 core unit tests, 12 rules integration tests, 13 history/draw integration tests, 4 protocol tests, 16 engine unit tests, 19 engine integration tests, 0 doc tests |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Passed, no warnings |
 | `$env:RUSTDOCFLAGS = "-D warnings"; cargo doc --workspace --no-deps` | Passed, no warnings |
-| `cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib` | Passed (dev and release profiles) |
+| `cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib` | Passed |
 | `trunk build` | Succeeded; wrote debug bundle to `dist/` with copied `LICENSE` and `THIRD_PARTY_NOTICES.md` |
 | `trunk build --release` | Succeeded; wrote release bundle to `dist/` |
 
-Native engine benchmark observations (default 4 MiB table, release build,
-single-threaded; full table and caveats in
+The engine's TT score cutoffs are guarded by position key, halfmove clock and
+a repetition-context fingerprint; cached moves are still probed for ordering
+across contexts. Claimable threefold/50-move draws are optional zero-score
+actions at internal search nodes, while fivefold/75-move/insufficient-material
+draws are automatic unless checkmate takes precedence. The root never claims a
+draw or returns a claim action; claimable root requests return a legal move.
+
+Native engine benchmark observations (default 4 MiB table budget; actual
+allocation 2,621,440 bytes / 65,536 entries after power-of-two rounding, release
+build, single-threaded; full table and caveats in
 [ADR-0008](decisions/0008-engine-core-protocol-and-profile-boundaries.md)):
 
 | Position | Depth 6 time / nodes | Depth 7 time / nodes |
 | --- | --- | --- |
-| startpos | 36 ms / 58,666 | 261 ms / 403,092 |
-| kiwipete | 322 ms / 500,219 | 1,647 ms / 2,393,341 |
-| scholar's mate in 1 | 95 ms / 190,260 | 524 ms / 787,112 |
-| middlegame | 293 ms / 497,494 | 1,999 ms / 2,112,791 |
-| pawn endgame | 1 ms / 4,152 | 8 ms / 9,956 |
-| queen endgame | 6 ms / 23,988 | 76 ms / 137,327 |
+| startpos | 39 ms / 60,757 | 269 ms / 448,354 |
+| kiwipete | 376 ms / 558,808 | 1,790 ms / 2,671,527 |
+| scholar's mate in 1 | 121 ms / 223,449 | 478 ms / 856,834 |
+| middlegame | 359 ms / 575,643 | 2,346 ms / 2,271,645 |
+| pawn endgame | 1 ms / 4,689 | 6 ms / 12,319 |
+| queen endgame | 13 ms / 42,679 | 272 ms / 394,790 |
 
 Depth 6 used CLI defaults (soft 60 s / hard 120 s / 10M nodes); depth 7 used
 soft 10 s / hard 20 s / 3M nodes. All positions completed the requested depth.
-Throughput was roughly 1.0–2.0M nodes/second natively; browser/WebAssembly
+Throughput was roughly 0.97–1.85M nodes/second natively; browser/WebAssembly
 runtime speed was not measured in this milestone. Depth 7 kiwipete exposed a
 truncated PV caused by direct-mapped table eviction (move and score remain
 valid; PV completeness is not guaranteed).

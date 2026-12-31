@@ -97,12 +97,19 @@ impl Engine {
         };
 
         let current_key = position.position_key();
-        if request.history_keys.is_empty() || request.history_keys.last() != Some(&current_key) {
+        let expected_history_len = u64::from(request.ply) + 1;
+        if request.history_keys.is_empty()
+            || request.history_keys.last() != Some(&current_key)
+            || request.history_keys.len() as u64 != expected_history_len
+        {
             return SearchResponse::from_error(
                 request,
                 EngineError::new(
                     EngineErrorCode::InvalidHistoryKeys,
-                    "history_keys must be non-empty and end with the current position key",
+                    format!(
+                        "history_keys must be non-empty, end with the current position key, \
+                         and contain ply + 1 ({expected_history_len}) keys"
+                    ),
                 ),
             );
         }

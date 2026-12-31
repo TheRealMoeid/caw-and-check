@@ -76,7 +76,46 @@ fn request_for_fen(fen: &str, limits: SearchLimits) -> SearchRequest {
 }
 
 fn request_with_history(fen: &str, history_keys: Vec<u64>, limits: SearchLimits) -> SearchRequest {
-    SearchRequest::new(1, 1, 7, 0, fen, history_keys, profile_id(), limits, None)
+    let ply = u32::try_from(history_keys.len().saturating_sub(1)).expect("fixture ply fits u32");
+    SearchRequest::new(1, 1, 7, ply, fen, history_keys, profile_id(), limits, None)
+}
+
+fn play_line(fen: &str, moves: &[(&str, &str)]) -> (Position, Vec<u64>) {
+    let mut position = Position::from_fen(fen).expect("fixture FEN parses");
+    let mut history = vec![position.position_key()];
+    for &(from, to) in moves {
+        let from = Square::from_name(from).expect("fixture from square");
+        let to = Square::from_name(to).expect("fixture to square");
+        let mv = position
+            .legal_moves()
+            .into_iter()
+            .find(|mv| mv.from() == from && mv.to() == to)
+            .unwrap_or_else(|| panic!("fixture move {from}{to} is illegal in {}", position.fen()));
+        position = position.play(mv).expect("fixture move is legal");
+        history.push(position.position_key());
+    }
+    (position, history)
+}
+
+const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const KNIGHT_CYCLE: [(&str, &str); 4] = [("g1", "f3"), ("g8", "f6"), ("f3", "g1"), ("f6", "g8")];
+const EIGHT_PLY_CYCLE: [(&str, &str); 8] = [
+    ("g1", "f3"),
+    ("g8", "f6"),
+    ("b1", "c3"),
+    ("b8", "c6"),
+    ("f3", "g1"),
+    ("f6", "g8"),
+    ("c3", "b1"),
+    ("c6", "b8"),
+];
+
+fn repeated_cycles(cycle: &[(&str, &str)], count: usize) -> (Position, Vec<u64>) {
+    let mut moves = Vec::with_capacity(cycle.len() * count);
+    for _ in 0..count {
+        moves.extend_from_slice(cycle);
+    }
+    play_line(START_FEN, &moves)
 }
 
 fn run_search(engine: &mut Engine, request: &SearchRequest) -> SearchResult {
@@ -161,16 +200,18 @@ fn finds_mate_in_one() {
 
 #[test]
 fn checkmate_takes_precedence_over_move_count_draws() {
+    // Rd8# is a quiet move, so the halfmove clock actually increments to 100
+    // (claimable fifty-move threshold) and 150 (automatic seventy-five-move
+    // threshold) on the mating move.
     for halfmove in [99, 149] {
-        let fen =
-            format!("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - {halfmove} 4");
+        let fen = format!("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - {halfmove} 60");
         let result = run_fen(&fen, limits(1));
         let best = result.best_move.expect("mate move");
-        assert_eq!((best.from.as_str(), best.to.as_str()), ("h5", "f7"));
+        assert_eq!((best.from.as_str(), best.to.as_str()), ("d1", "d8"));
         assert_eq!(
             result.score,
             Some(Score::Mate { moves: 1 }),
-            "checkmate must win even when the halfmove clock crosses a draw threshold"
+            "checkmate must win when a quiet mating move crosses a draw threshold"
         );
     }
 }
@@ -390,14 +431,18 @@ fn terminal_positions_return_no_move() {
         assert_eq!(result.diagnostics.nodes, 0, "{fen}");
     }
 
-    let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-    let key = Position::from_fen(fen).unwrap().position_key();
-    let result = run_fen(fen, limits(2));
+    let result = run_fen(START_FEN, limits(2));
     assert!(result.best_move.is_some(), "ordinary root is not terminal");
 
+    let (fivefold_position, fivefold_history) = repeated_cycles(&KNIGHT_CYCLE, 4);
+    assert_eq!(fivefold_history.len(), 17);
+    assert_eq!(
+        fivefold_history.last(),
+        Some(&fivefold_position.position_key())
+    );
     let fivefold = run_search(
         &mut Engine::new(),
-        &request_with_history(fen, vec![key; 5], limits(2)),
+        &request_with_history(&fivefold_position.fen(), fivefold_history, limits(2)),
     );
     assert_eq!(fivefold.stop_reason, SearchStopReason::TerminalPosition);
     assert_eq!(fivefold.best_move, None);
@@ -417,14 +462,16 @@ fn claimable_draw_at_root_is_not_treated_as_terminal() {
         "engine should reset the counter instead of claimable draw"
     );
 
-    let start_fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-    let key = Position::from_fen(start_fen).unwrap().position_key();
+    let (repeated_position, repeated_history) = repeated_cycles(&KNIGHT_CYCLE, 2);
+    assert_eq!(repeated_history.len(), 9);
     let result = run_search(
         &mut Engine::new(),
-        &request_with_history(start_fen, vec![key; 3], limits(2)),
+        &request_with_history(&repeated_position.fen(), repeated_history, limits(2)),
     );
     assert_ne!(result.stop_reason, SearchStopReason::TerminalPosition);
-    assert_legal_choice(start_fen, &result.best_move.unwrap());
+    let best = result.best_move.expect("claimable root still has moves");
+    let fen = repeated_position.fen();
+    assert_legal_choice(&fen, &best);
 }
 
 #[test]
@@ -441,17 +488,84 @@ fn search_avoids_a_drawing_move_when_winning() {
 }
 
 #[test]
+fn same_position_with_different_move_histories_has_different_repetition_status() {
+    let (fivefold_position, fivefold_history) = repeated_cycles(&KNIGHT_CYCLE, 4);
+    let (threefold_position, threefold_history) = repeated_cycles(&EIGHT_PLY_CYCLE, 2);
+
+    assert_eq!(fivefold_position.fen(), threefold_position.fen());
+    assert_eq!(fivefold_history.len(), 17);
+    assert_eq!(threefold_history.len(), 17);
+    assert_ne!(
+        fivefold_history, threefold_history,
+        "fixtures must reach the same position through different move sequences"
+    );
+
+    let fen = fivefold_position.fen();
+    let fivefold = run_search(
+        &mut Engine::new(),
+        &request_with_history(&fen, fivefold_history, limits(2)),
+    );
+    assert_eq!(fivefold.stop_reason, SearchStopReason::TerminalPosition);
+    assert_eq!(fivefold.best_move, None);
+
+    let threefold = run_search(
+        &mut Engine::new(),
+        &request_with_history(&fen, threefold_history, limits(2)),
+    );
+    assert_ne!(
+        threefold.stop_reason,
+        SearchStopReason::TerminalPosition,
+        "the same FEN with only threefold repetition is claimable, not terminal"
+    );
+    assert!(threefold.score.is_some());
+    assert_legal_choice(&fen, &threefold.best_move.expect("legal move"));
+}
+
+#[test]
+fn repetition_history_search_agrees_with_and_without_tt() {
+    let (position, history) = repeated_cycles(&KNIGHT_CYCLE, 2);
+    let fen = position.fen();
+    let request = request_with_history(&fen, history, limits(5));
+
+    let mut with_table = Engine::new();
+    let with_tt = run_search(&mut with_table, &request);
+    let mut without_table = Engine::with_table_size(0);
+    let without_tt = run_search(&mut without_table, &request);
+
+    assert_eq!(with_tt.stop_reason, SearchStopReason::Completed);
+    assert_eq!(without_tt.stop_reason, SearchStopReason::Completed);
+    assert_eq!(
+        with_tt.score, without_tt.score,
+        "repetition-aware TT cutoffs must match TT-disabled search"
+    );
+    assert_legal_choice(&fen, &with_tt.best_move.expect("legal move"));
+    assert_legal_choice(&fen, &without_tt.best_move.expect("legal move"));
+    assert!(with_tt.diagnostics.table_hits > 0);
+    assert!(with_tt.diagnostics.table_stores > 0);
+    assert_eq!(without_tt.diagnostics.table_hits, 0);
+    assert_eq!(without_tt.diagnostics.table_stores, 0);
+}
+
+#[test]
 fn invalid_requests_return_structured_errors_without_panicking() {
     let mut engine = Engine::new();
     let clock = StepClock::new(0);
     let valid_fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
-    let valid_key = Position::from_fen(valid_fen).unwrap().position_key();
+    let (history_position, history_keys) = play_line(
+        valid_fen,
+        &[("e1", "d1"), ("e8", "d8"), ("d1", "e1"), ("d8", "e8")],
+    );
+    let history_fen = history_position.fen();
+    let valid_key = history_position.position_key();
+    assert_eq!(history_keys.len(), 5);
+    assert_eq!(history_keys.last(), Some(&valid_key));
 
-    let mut request = request_for_fen(valid_fen, limits(2));
+    let mut request = request_for_fen(&history_fen, limits(2));
     request.request_id = 77;
     request.generation = 9;
     request.game_id = 12;
     request.ply = 4;
+    request.history_keys = history_keys.clone();
 
     let mut wrong_version = request.clone();
     wrong_version.protocol_version = 999;
@@ -493,9 +607,48 @@ fn invalid_requests_return_structured_errors_without_panicking() {
     ));
 
     let mut wrong_history = request.clone();
-    wrong_history.history_keys = vec![valid_key ^ 1];
+    wrong_history.history_keys = history_keys.clone();
+    *wrong_history.history_keys.last_mut().unwrap() = valid_key ^ 1;
     assert!(matches!(
         engine.search(&wrong_history, &clock, &NeverCancel).outcome,
+        SearchOutcome::Error {
+            error: caw_and_check_engine_protocol::EngineError {
+                code: EngineErrorCode::InvalidHistoryKeys,
+                ..
+            }
+        }
+    ));
+
+    let mut short_history = request.clone();
+    short_history.ply = 5;
+    assert_eq!(short_history.history_keys.len(), 5);
+    assert!(matches!(
+        engine.search(&short_history, &clock, &NeverCancel).outcome,
+        SearchOutcome::Error {
+            error: caw_and_check_engine_protocol::EngineError {
+                code: EngineErrorCode::InvalidHistoryKeys,
+                ..
+            }
+        }
+    ));
+
+    let mut long_history = request.clone();
+    long_history.ply = 3;
+    assert_eq!(long_history.history_keys.len(), 5);
+    assert!(matches!(
+        engine.search(&long_history, &clock, &NeverCancel).outcome,
+        SearchOutcome::Error {
+            error: caw_and_check_engine_protocol::EngineError {
+                code: EngineErrorCode::InvalidHistoryKeys,
+                ..
+            }
+        }
+    ));
+
+    let mut impossible_ply = request.clone();
+    impossible_ply.ply = u32::MAX;
+    assert!(matches!(
+        engine.search(&impossible_ply, &clock, &NeverCancel).outcome,
         SearchOutcome::Error {
             error: caw_and_check_engine_protocol::EngineError {
                 code: EngineErrorCode::InvalidHistoryKeys,

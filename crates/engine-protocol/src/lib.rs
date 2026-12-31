@@ -289,13 +289,16 @@ pub struct SearchRequest {
     pub generation: u64,
     /// Stable identifier of the live game this request belongs to.
     pub game_id: u64,
-    /// Live ply count the engine must still match when its result is applied.
+    /// Live ply count from the initial position; echoes through to the response
+    /// so the caller can reject stale results. `history_keys` must contain
+    /// exactly `ply + 1` entries.
     pub ply: u32,
     /// Current position as a standard FEN string.
     pub position_fen: String,
     /// Zobrist keys of the live game from its initial position through the
-    /// current position, in chronological order. Must end with the key of
-    /// `position_fen`.
+    /// current position, in chronological order. The initial position has one
+    /// key and each played move adds one, so the length must equal `ply + 1`
+    /// and the last key must equal the key of `position_fen`.
     pub history_keys: Vec<u64>,
     /// Engine configuration requested by the caller.
     pub profile_id: ProfileId,
@@ -342,7 +345,11 @@ impl SearchRequest {
 pub enum SearchStopReason {
     /// The requested iteration completed or the requested depth was reached.
     Completed,
-    /// The root position has no legal move: checkmate, stalemate or draw.
+    /// The root position is terminal: checkmate or stalemate (no legal move),
+    /// or an automatic draw that ends the game even when legal moves remain
+    /// (insufficient material, fivefold repetition or the 75-move rule).
+    /// Claimable threefold-repetition and 50-move draws are not terminal here;
+    /// the search returns a legal move instead.
     TerminalPosition,
     /// No complete iteration ran, or a zero depth budget was requested; the
     /// legal fallback move is returned.
@@ -397,7 +404,8 @@ pub struct SearchDiagnostics {
 /// Successful search result envelope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchResult {
-    /// Selected legal move, or `None` when the root position is terminal.
+    /// Selected legal move, or `None` when the root position is terminal
+    /// (including automatic draws that still have legal moves).
     pub best_move: Option<MoveChoice>,
     /// Why the search stopped.
     pub stop_reason: SearchStopReason,
@@ -415,7 +423,8 @@ pub enum EngineErrorCode {
     UnsupportedProtocolVersion,
     /// Position FEN could not be parsed as standard chess.
     InvalidPosition,
-    /// History keys are empty or do not end at the current position key.
+    /// History keys are empty, do not end at the current position key, or their
+    /// length does not equal `ply + 1`.
     InvalidHistoryKeys,
     /// Requested profile id is not present in the engine's registry.
     UnknownProfile,
@@ -555,7 +564,7 @@ mod tests {
             99,
             12,
             "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1",
-            vec![0x11, 0x22],
+            (0u64..13).map(|index| 0x11 + index).collect(),
             profile_id(),
             SearchLimits::new(Some(4), Some(50_000), Some(250), Some(1_000)),
             Some(42),

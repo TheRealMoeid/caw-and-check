@@ -97,6 +97,28 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
   synchronized with the implemented Engine Core milestone and remaining
   limitations.
 
+### Fixed
+
+- Engine Core correctness revision: transposition-table score cutoffs now
+  require a matching repetition-context fingerprint in addition to position
+  key, halfmove clock, generation and depth. Cached `best_move` values remain
+  available for ordering across contexts, root entries are cached with their
+  context, and the old `draw_affected` cache suppression was removed. This
+  prevents the same FEN reached through different move sequences from reusing
+  history-dependent bounds. The TT now reports its actual rounded allocation
+  (2,621,440 bytes from the 4 MiB budget).
+- Claimable threefold-repetition and 50-move draws are now optional zero-score
+  actions for the side to move inside search (a winning side may decline and
+  play on; a losing side may claim). Fivefold repetition, the 75-move rule and
+  insufficient material remain automatic draw scores unless checkmate takes
+  precedence; the root still never claims or returns a draw-claim action.
+- `SearchRequest::history_keys` validation now rejects histories whose length
+  is not `ply + 1` with `InvalidHistoryKeys` (in addition to empty or
+  mismatched final keys); protocol docs and synthetic fixtures were updated.
+  `TerminalPosition` docs now include automatic draws that retain legal moves.
+- `MoveList` conversion now panics loudly if the fixed-capacity array push ever
+  fails instead of silently truncating legal moves.
+
 ## [0.1.0] - 2026-12-23
 
 The initial, publicly released foundation milestone. This is a pre-release

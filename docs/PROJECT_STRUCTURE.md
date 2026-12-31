@@ -147,7 +147,7 @@ Leptos, DOM or browser dependencies. It can be compiled and tested with
 | --- | --- |
 | `src/lib.rs` | Crate documentation and module declarations (`pieces`, `position`, `game`, `review`). |
 | `src/pieces.rs` | `Color`, `PieceKind`, `Piece`, `PieceSet`, `ACTIVE_PIECE_SET`, `PROMOTION_CHOICES`, `all_pieces()`. `Piece::asset_path` turns piece identity plus a set into a local asset path. Includes unit tests for path mapping and display names. |
-| `src/position.rs` | `Square`, `Move`, `MoveList` (fixed capacity 271), `Position`, `PositionStatus`, `PositionError`, `MoveError`. Wraps Shakmaty for legal moves, captures/castling/en passant/promotion, FEN/SAN, check/checkmate/stalemate/insufficient material, and exposes FIDE-aware `Eq`/`Hash` for repetition. Engine-support APIs: `legal_moves_list()`, `pieces()`, `position_key()` (Zobrist64 with legal en passant), `is_insufficient_material()`, `play_generated()` and `Square::index()`. Unit tests cover square parsing, position equality, key parity, pieces and generated-move play. |
+| `src/position.rs` | `Square`, `Move`, `MoveList` (fixed capacity 271; overflow panics loudly instead of truncating), `Position`, `PositionStatus`, `PositionError`, `MoveError`. Wraps Shakmaty for legal moves, captures/castling/en passant/promotion, FEN/SAN, check/checkmate/stalemate/insufficient material, and exposes FIDE-aware `Eq`/`Hash` for repetition. Engine-support APIs: `legal_moves_list()`, `pieces()`, `position_key()` (Zobrist64 with legal en passant), `is_insufficient_material()`, `play_generated()` and `Square::index()`. Unit tests cover square parsing, position equality, key parity, pieces and generated-move play. |
 | `src/game.rs` | `Game`, `GameStatus`, `MoveRecord`, `GameError`, `DrawReason`, `DrawClaim`, `DrawClaimError`. Owns the live position, immutable snapshots, repetition counts, automatic/claimable draws, takeback and the unrated-practice flag. `positions()` exposes chronological snapshots for engine repetition seeds. |
 | `src/review.rs` | `ReviewCursor`: a clamped read-only ply selector that reads game snapshots and status without mutating live state. |
 | `tests/rules.rs` | Integration tests: standard perft counts, castling legality/rights, en passant legality/expiry, promotion choices and capture notation, check/checkmate/stalemate, insufficient material, SAN disambiguation and FEN round-tripping. |
@@ -161,7 +161,7 @@ It has no rules, search, browser or character code and can be tested with
 
 | File | Responsibility |
 | --- | --- |
-| `src/lib.rs` | `PROTOCOL_VERSION`, `MIN_LEVEL`/`MAX_LEVEL` (1–30), `MAX_SEARCH_DEPTH`, validated `LevelId` and `ProfileId`, `PromotionPiece`, `MoveChoice`, `SearchLimits`, `SearchRequest`, `SearchResponse`, `SearchOutcome`, `SearchResult`, `SearchDiagnostics`, `SearchStopReason`, `Score`, `EngineError`/`EngineErrorCode`, plus JSON round-trip tests. |
+| `src/lib.rs` | `PROTOCOL_VERSION`, `MIN_LEVEL`/`MAX_LEVEL` (1–30), `MAX_SEARCH_DEPTH`, validated `LevelId` and `ProfileId`, `PromotionPiece`, `MoveChoice`, `SearchLimits`, `SearchRequest` (including the `history_keys` length `ply + 1`, final-key and terminal-draw contracts), `SearchResponse`, `SearchOutcome`, `SearchResult`, `SearchDiagnostics`, `SearchStopReason`, `Score`, `EngineError`/`EngineErrorCode`, plus JSON round-trip tests. |
 
 ### Engine crate — `caw-and-check-engine`
 
@@ -176,11 +176,11 @@ natively and for `wasm32-unknown-unknown` (Wasm build omits native
 | `src/clock.rs` | `Clock`/`CancellationToken` traits, `NeverCancel`, `CancelFlag` and native-only `SystemClock`. |
 | `src/profile.rs` | `BASELINE_PROFILE_ID` (`preview-baseline`), `BASELINE_DEFAULT_LIMITS`, `Profile`, `ProfileRegistry` (only implemented profiles; only the unnumbered baseline built in), `ResolvedLimits` and `resolve_limits` with validation. |
 | `src/eval.rs` | Classical tapered evaluation (material, mirrored PSTs, bishop pair, doubled/isolated pawns, tempo) with symmetry and material tests. |
-| `src/tt.rs` | Fixed-size power-of-two transposition table with generation tags, full-key verification, depth replacement and halfmove storage; zero bytes disables it. |
-| `src/search.rs` | Validated search engine core: iterative-deepening PVS, quiescence with check evasions, TT use, MVV-LVA/killer/history ordering, repetition/50-move/checkmate/terminal handling, limits, cancellation, legal fallback, PV extraction and score conversion. |
-| `src/engine.rs` | `Engine` facade, default 4 MiB table, request validation (protocol version, FEN, history keys, profile, limits) and structured error responses. |
+| `src/tt.rs` | Fixed-size power-of-two transposition table with generation tags, full-key verification, depth replacement, halfmove-clock and repetition-context fingerprint storage; zero bytes disables it. |
+| `src/search.rs` | Validated search engine core: iterative-deepening PVS, quiescence with check evasions, context-guarded TT score cutoffs with cross-context move-ordering probes, MVV-LVA/killer/history ordering, optional claimable threefold/50-move actions, automatic fivefold/75-move/insufficient-material draws with checkmate precedence, non-claiming root search, limits, cancellation, legal fallback, PV extraction and score conversion. |
+| `src/engine.rs` | `Engine` facade, default 4 MiB table budget, request validation (protocol version, FEN, history key length/last key, profile, limits) and structured error responses. |
 | `src/bin/engine-bench.rs` | Native development/calibration benchmark binary over six fixed positions; not bundled in the app. |
-| `tests/engine.rs` | End-to-end tests: mate-in-one, checkmate precedence over move-count draws, KQK forced mate, free capture, promotion, opening legality, zero budgets, cancellation, hard/soft fake-clock deadlines, node ceiling, determinism/TT on-off, terminal and claimable-draw positions, 50-move avoidance and structured errors. |
+| `tests/engine.rs` | End-to-end tests: mate-in-one, quiet-move checkmate precedence over move-count draws, KQK forced mate, free capture, promotion, opening legality, zero budgets, cancellation, hard/soft fake-clock deadlines, node ceiling, determinism/TT on-off, terminal and claimable-draw positions, same-FEN different-history repetition fixtures, repetition TT-on/off agreement, invalid history lengths, 50-move avoidance and structured errors. |
 
 ### Assets, styles and tests
 

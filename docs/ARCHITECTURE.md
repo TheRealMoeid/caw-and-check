@@ -267,10 +267,11 @@ future app / worker UI  ──►  caw-and-check-engine-protocol  ◄──  caw
 
 - **Protocol (`crates/engine-protocol`):** `SearchRequest` carries protocol
   version, request id, generation, game id, live ply, current FEN, history
-  Zobrist keys (chronological, non-empty, ending at the root position),
-  `ProfileId`, optional limit overrides and an optional seed. `SearchResponse`
-  echoes protocol version, request id, generation, game id and ply, then holds
-  either a `SearchResult` or a structured `EngineError`. `PROTOCOL_VERSION = 1`.
+  Zobrist keys (chronological, non-empty, length exactly `ply + 1`, ending at
+  the root position), `ProfileId`, optional limit overrides and an optional
+  seed. `SearchResponse` echoes protocol version, request id, generation, game
+  id and ply, then holds either a `SearchResult` or a structured `EngineError`.
+  `PROTOCOL_VERSION = 1`.
   `LevelId` validates `1..=30`; `ProfileId` validates lowercase ids of up to 64
   characters; `MAX_SEARCH_DEPTH = 32` is an abuse/stack bound. `SearchStopReason`,
   `Score` (`Centipawns` or `Mate`), `SearchDiagnostics` and `EngineErrorCode`
@@ -283,22 +284,30 @@ future app / worker UI  ──►  caw-and-check-engine-protocol  ◄──  caw
   exact position) and `Game::positions`. Rules semantics remain those of
   `caw-and-check-core`/Shakmaty.
 - **Engine (`crates/engine`):** depends only on core and protocol. Search
-  validates the protocol version, FEN and history key before resolving limits
-  against the selected profile, then runs iterative-deepening alpha-beta/PVS
-  with quiescence (including check evasions), a fixed power-of-two
-  transposition table (4 MiB default; full-key checked, generation-tagged,
-  halfmove-matched; draw-affected results not cached), MVV-LVA/killer/history
-  ordering and a classical tapered evaluation (material, mirrored piece-square
-  tables, bishop pair, doubled/isolated pawns, tempo). `Clock` and
-  `CancellationToken` are injected traits; `SystemClock` is native-only so the
-  engine and protocol libraries compile for `wasm32-unknown-unknown`.
-- **Draw/terminal policy:** inside search, threefold repetition or halfmove
-  clock ≥ 100 is treated as a draw unless the side to move is in check with no
-  legal escape (checkmate precedence). At the root, no legal move, insufficient
-  material, halfmove clock ≥ 150 or fivefold repetition is terminal and returns
-  no move. Claimable draws at the root are not terminal. The search scores
-  checkmate relative to root ply and reports `Mate` moves from the root side's
-  point of view.
+  validates the protocol version, FEN and history keys (including length
+  `ply + 1` and final key match) before resolving limits against the selected
+  profile, then runs iterative-deepening alpha-beta/PVS with quiescence
+  (including check evasions), a fixed power-of-two transposition table (4 MiB
+  budget, rounded down to a power-of-two slot count; full-key checked,
+  generation-tagged, halfmove-clock matched and repetition-context
+  fingerprinted), MVV-LVA/killer/history ordering and a classical tapered
+  evaluation (material, mirrored piece-square tables, bishop pair,
+  doubled/isolated pawns, tempo). TT score cutoffs require a matching
+  repetition context, but cached moves are still probed for ordering across
+  contexts. `Clock` and `CancellationToken` are injected traits; `SystemClock`
+  is native-only so the engine and protocol libraries compile for
+  `wasm32-unknown-unknown`.
+- **Draw/terminal policy:** inside search, threefold repetition and halfmove
+  clock ≥ 100 are optional zero-score claim actions for the side to move; the
+  side may decline and continue searching legal moves. Fivefold repetition,
+  halfmove clock ≥ 150 and insufficient material are automatic draws that score
+  zero immediately, except that checkmate takes precedence (including when a
+  quiet mating move crosses a 50/75-move threshold). At the root, no legal move
+  (checkmate/stalemate), insufficient material, halfmove clock ≥ 150 or
+  fivefold repetition is terminal and returns no move. Claimable draws at the
+  root are not terminal, but the root never returns or executes a draw-claim
+  action and searches legal moves only. The search scores checkmate relative to
+  root ply and reports `Mate` moves from the root side's point of view.
 - **Limits and fallback:** maximum depth, maximum nodes, soft time (between
   iterations), hard time (inside search) and cooperative cancellation are
   enforced. Zero budgets or early cancellation return the deterministic first
@@ -311,8 +320,8 @@ future app / worker UI  ──►  caw-and-check-engine-protocol  ◄──  caw
   no character data and no rating field. RustyNNUE remains research/reference
   only and is not integrated.
 - **Performance snapshot:** native release benchmarks at depth 6 completed all
-  six sample positions in roughly 1–322 ms (about 1.0–2.0M nodes/second on the
-  recorded machine); depth 7 kiwipete took about 1.6 s / 2.39M nodes. WebAssembly
+  six sample positions in roughly 1–376 ms (about 1.0–1.85M nodes/second on the
+  recorded machine); depth 7 kiwipete took about 1.8 s / 2.67M nodes. WebAssembly
   compilation is verified, but browser runtime speed is not yet measured. See
   [ADR-0008](decisions/0008-engine-core-protocol-and-profile-boundaries.md) for
   the full table and caveats.
@@ -467,7 +476,8 @@ takeback in local practice and resets on a new game.
 - `cargo test --workspace` runs app `PlayState` and board keyboard/roving
   helper unit tests, core unit tests, rules and history integration tests,
   asset/license integration tests, protocol tests, engine unit tests and engine
-  integration tests (81 tests at the Engine Core milestone).
+  integration tests (88 tests at the Engine Core milestone, correctness
+  revision).
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings` and
   strict `cargo doc --workspace --no-deps` (with `RUSTDOCFLAGS="-D warnings"`)
   cover style, lints and public API documentation.
@@ -489,7 +499,10 @@ takeback in local practice and resets on a new game.
   ladder, calibration, lessons, coach dialogue, clocks, XP, streaks, rating or
   persistence.
 - Draw claims by declared intended move are not implemented; claims are only
-  for the current position via explicit UI buttons.
+  for the current position via explicit UI buttons. The engine models
+  claimable threefold/50-move draws as optional zero-score actions at internal
+  search nodes, but its root search never claims a draw or returns a claim
+  action even when the current root position is claimable.
 - Insufficient-material detection is Shakmaty's material test, not a complete
   dead-position detector.
 - Learn and Review navigation items are disabled and labelled as later
