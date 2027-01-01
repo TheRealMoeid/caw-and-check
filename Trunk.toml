@@ -9,6 +9,7 @@ watch = [
     "crates/engine-protocol/src",
     "crates/engine-wire/src",
     "crates/engine-worker/src",
+    "crates/engine-protocol/Cargo.toml",
     "crates/engine-wire/Cargo.toml",
     "crates/engine-worker/Cargo.toml",
     "Cargo.toml",

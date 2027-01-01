@@ -9,7 +9,7 @@ browser-worker gates. It does not add a Node.js dependency to the shipped app.
 From this directory:
 
 ```powershell
-npm install
+npm ci
 npx playwright install chromium firefox
 ```
 
@@ -25,7 +25,7 @@ From the repository root:
 trunk build
 trunk build --release
 trunk build tests/browser/fixtures/transport_probe.html --dist dist-test
-trunk build --release tests/browser/fixtures/transport_probe.html --dist dist-test
+trunk build tests/browser/fixtures/transport_probe.html --dist dist-test --release
 ```
 
 Then from this directory:

@@ -4,15 +4,24 @@ Thanks for helping Caw & Check become a better chess learning game. This guide
 covers the development environment, project conventions, testing expectations
 and contribution workflow.
 
-The project is currently at its **Engine Core milestone** on `feat/engine-core`
-(pending review; Rules & History is merged into `feature/foundation`): a
-two-sided local practice board with legal moves, draw rules, real move history
-and read-only review, plus a pure-Rust baseline engine and versioned protocol
-crate that are **not yet wired to the browser**. There is no browser engine
-worker, computer-opponent UI, numbered 30-level ladder, profile calibration,
-lessons, coach dialogue, progression or persistence yet. Please keep proposals
-scoped to the current milestone unless an issue or maintainer discussion says
-otherwise. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+The project is currently at **Engine Browser Gates 1 and 2** on
+`feat/engine-browser` (awaiting review). Engine Core is merged into
+`feature/foundation` through PR #3 (merge commit
+`2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`), after Rules & History. The
+repository contains a two-sided local practice board with legal moves, draw
+rules, real move history and read-only review; pure-Rust engine, protocol and
+wire crates; a separate lazy-loaded Wasm Web Worker package; a versioned
+transport envelope with a `BigInt` codec; and a development-only Playwright
+browser harness. The app depends on protocol and wire types but **not** on
+`caw-and-check-engine`. The worker does **not** execute engine search yet.
+`ComputerSession`, the preview opponent, PlayState/UI integration,
+pair-takeback integration, the numbered 30-level ladder, profile calibration,
+lessons, coach dialogue, progression, persistence and physical Android
+performance tests are not implemented yet; the Samsung Galaxy A52s 5G has not
+been tested for this milestone. The full Engine Browser milestone is therefore
+not complete. Please keep proposals scoped to the current approved work unless
+an issue or maintainer discussion says otherwise. See
+[`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Development Setup
 
@@ -23,6 +32,10 @@ otherwise. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
   Rust 1.85+.
 - Trunk 0.22.3
 - A modern browser for manual verification
+- Optional for the development-only browser harness: Node.js 24.22.3 (verified)
+  and the locked `tests/browser/` dependencies installed with `npm ci`
+  (`@playwright/test` 1.66.1), plus Playwright-managed Chromium and Firefox
+  browsers. These are not required to build or run the app and are not shipped.
 
 Set up the toolchain and target:
 
@@ -53,9 +66,11 @@ From the repository root:
 trunk serve
 ```
 
-Open <http://127.0.0.1:8080>. Trunk rebuilds the WebAssembly bundle and assets
-when watched files change. There is no Node.js build step, backend or `.env`
-file for the application.
+Open <http://127.0.0.1:8080>. Trunk rebuilds the WebAssembly bundles and assets
+when watched files change (including the engine protocol, wire and worker
+crates and their `Cargo.toml` files). There is no Node.js build step, backend or
+`.env` file for the application; Node.js is used only for the optional
+development-only browser harness under `tests/browser/`.
 
 ## Project Conventions
 
@@ -112,10 +127,17 @@ file for the application.
   inside search, automatic draws and checkmate precedence remain mandatory, and
   the root search must not claim a draw or return a claim action. Requests must
   supply history keys of length `ply + 1` ending at the current key.
-- The browser app consumes the protocol only; future browser execution is
-  planned as a lazy-loaded Wasm engine in a Web Worker with **no main-thread
-  fallback**. Do not add worker/computer-opponent code outside the approved
-  `feat/engine-browser` milestone.
+- The browser app consumes protocol and wire types but must not depend on
+  `caw-and-check-engine`. Browser engine execution is worker-only with **no
+  main-thread fallback**. The `caw-and-check-engine-worker` package and
+  `caw-and-check-engine-wire` envelope now provide lazy worker packaging, the
+  typed `Ready` handshake and the `BigInt`/structured-clone transport contract;
+  the worker does **not** execute engine search yet and returns
+  `unsupported_message` for production search requests. Keep the
+  `transport-probe` feature and fixtures test-only and excluded from production
+  bundles. Do not describe the full Engine Browser milestone as complete until
+  engine search execution, `ComputerSession`, preview opponent, PlayState/UI
+  integration and pair-takeback integration exist and are verified.
 - RustyNNUE is research/reference only and must not be integrated without a new
   approved decision. Other engines are design references or offline calibration
   anchors, not the project kernel; keep the protocol/kernel boundary
@@ -162,21 +184,37 @@ Before opening or merging a pull request, run from the repository root:
 ```powershell
 cargo fmt --all -- --check
 cargo test --workspace
+cargo check -p caw-and-check --features transport-probe
 cargo clippy --workspace --all-targets -- -D warnings
 $env:RUSTDOCFLAGS = "-D warnings"
 cargo doc --workspace --no-deps
 cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib
+cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-wire --lib
+cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-worker --bin engine_worker
 trunk build
 trunk build --release
+trunk build tests/browser/fixtures/transport_probe.html --dist dist-test
+trunk build tests/browser/fixtures/transport_probe.html --dist dist-test --release
 ```
 
-- `cargo test --workspace` currently reports **90 tests** (Engine Core
-  milestone, correctness revision): app `PlayState`/board unit tests, core unit
-  and rules/history integration tests, asset/license integration tests,
-  protocol tests, engine unit tests and engine integration tests.
-- Engine/protocol changes must also pass the `wasm32-unknown-unknown` library
-  check above. `cargo run --release -p caw-and-check-engine --bin engine-bench`
-  is an optional native development benchmark, not a correctness gate; record
+Also check the wire and worker crates with `transport-probe` enabled
+(`--features transport-probe` on `caw-and-check-engine-wire --lib` and
+`caw-and-check-engine-worker --bin engine_worker`). For browser checks from
+`tests/browser/`, run `npm ci` once and `npm test` with production and probe
+fixtures built into `dist/` and `dist-test/`.
+
+- `cargo test --workspace` currently reports **93 tests**: 10 app
+  `PlayState`/board unit tests, 6 asset/license integration tests, 8 core unit
+  tests, 12 rules integration tests, 13 history/draw integration tests, 4
+  protocol tests, 3 wire-envelope tests, 18 engine unit tests and 19 engine
+  integration tests (0 doc tests).
+- `cargo check -p caw-and-check --features transport-probe` verifies that the
+  native root app compiles with the probe feature enabled; the `link_probe()`
+  call is guarded by both `feature = "transport-probe"` and
+  `target_arch = "wasm32"`. Wire/worker Wasm checks must pass with and without
+  the probe feature.
+- `cargo run --release -p caw-and-check-engine --bin engine-bench` is an
+  optional native development benchmark, not a correctness gate; record
   hardware and command-line flags with any benchmark numbers.
 - `cargo clippy` must pass with `-D warnings`; `cargo doc` must succeed with
   warnings treated as errors.
@@ -184,11 +222,16 @@ trunk build --release
 - Changes affecting the browser shell must also pass `trunk build --release`
   and the manual browser verification checklist in
   [`docs/TESTING.md`](docs/TESTING.md), including desktop, tablet and mobile
-  widths. Record the exact interactive scenarios verified. The planned
-  browser-worker milestone will add dev-only Playwright tests covering Chrome,
-  Edge, Firefox and Android Chrome, with exact model/RAM/Android build/Chrome
-  version/thermal/battery conditions recorded for the first Android reference
-  device (Samsung Galaxy A52s 5G).
+  widths. Record the exact interactive scenarios verified.
+- Worker, wire or browser-harness changes must pass the dev-only Playwright
+  tests against both debug and release artifacts. Current browser evidence
+  covers Playwright-managed Chromium, Playwright-managed Firefox and installed
+  Microsoft Edge; installed Google Chrome was unavailable and was not tested,
+  and the Samsung Galaxy A52s 5G has not been tested for this milestone. The
+  harness tests worker packaging and transport boundaries only; physical
+  Android performance tests and computer-opponent integration remain
+  unimplemented. Record exact device/OS/browser/thermal/battery conditions
+  when physical device testing is introduced.
 - Add tests for new pure logic and regression tests for bug fixes. If a change
   cannot be tested automatically yet, state the manual verification performed
   in the pull request.
@@ -214,7 +257,8 @@ change:
 - **docs/decisions/** — add an ADR for a significant architecture, technology,
   licensing or scope decision, and link it from the index.
 - **THIRD_PARTY_NOTICES.md** — update dependencies and assets whenever
-  `Cargo.lock` or asset provenance changes.
+  `Cargo.lock`, `tests/browser/package-lock.json` or asset provenance changes,
+  keeping shipped dependencies distinct from development-only tooling.
 - Rust documentation comments — keep `cargo doc --workspace --no-deps` clean
   and explain non-obvious logic.
 

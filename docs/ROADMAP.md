@@ -60,12 +60,10 @@ commit `507bca9`). Delivered:
   debug/release Trunk builds, browser checks at desktop/tablet/mobile widths
   down to 320 px and documentation updates including ADR-0006 and ADR-0007.
 
-## Current
+### Engine Core milestone — merged 2026-12-31
 
-### Engine Core milestone (`feat/engine-core`, pending review)
-
-Implemented, verified and documented on `feat/engine-core`, targeting
-`feature/foundation`; not yet merged and not wired to the UI. Delivered:
+Merged from `feat/engine-core` into `feature/foundation` (PR #3, merge commit
+`2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`). Delivered:
 
 - `caw-and-check-core` engine-support APIs without changing rules semantics:
   fixed-capacity `MoveList` (`arrayvec`, max 271), `Position::legal_moves_list`,
@@ -90,31 +88,56 @@ Implemented, verified and documented on `feat/engine-core`, targeting
   coach/character work, browser worker, computer-opponent UI, books, tablebases,
   NNUE, threads or advanced pruning.
 
-Lessons, persistence and accounts remain future milestones and are not part of
-either engine PR.
+Lessons, persistence and accounts remain future milestones.
+
+## Current
+
+### Engine Browser Gates 1–2 on `feat/engine-browser` (awaiting review)
+
+Gates 1 and 2 of the Engine Browser milestone are implemented on
+`feat/engine-browser`, targeting `feature/foundation`; they are not merged and
+the full Engine Browser milestone is **not complete**. Delivered in these
+gates:
+
+- Separate `caw-and-check-engine-worker` package built by Trunk as a lazy
+  dedicated module Web Worker (`engine_worker_loader.js`, `engine_worker.js`,
+  `engine_worker_bg.wasm`) with a typed `Ready` handshake and structured
+  error replies. The production worker does not execute engine search: it
+  rejects `SearchRequest` with `unsupported_message`.
+- Versioned `caw-and-check-engine-wire` transport envelope
+  (`WIRE_VERSION = 1`) around protocol v1, a `wasm32` `serde-wasm-bindgen`
+  codec that serializes large integer types as `BigInt` and passes messages by
+  structured clone rather than JSON, and test-only `transport-probe` fixtures
+  excluded from production bundles.
+- App-side lazy worker service (`src/engine/worker.rs`) that creates at most
+  one module Worker on demand and tracks ready/busy/failed/disposed states. The
+  app depends on protocol/wire types but **not** on `caw-and-check-engine`,
+  and the service is not yet connected to `PlayState` or any UI.
+- Development-only Playwright browser verification harness under
+  `tests/browser/` (locked `@playwright/test 1.66.1`, `npm ci`). Debug and
+  release verification each passed 18 tests (6 tests × 3 projects) using
+  Playwright-managed Chromium, Playwright-managed Firefox and installed
+  Microsoft Edge 159.0.4402.78. Installed Google Chrome was unavailable and was
+  not tested; the Samsung Galaxy A52s 5G has not been tested for this
+  milestone. No low-end or physical Android performance claim is made.
+- Native, Clippy, strict Rustdoc, Wasm, Trunk and browser-harness checks passed
+  as recorded in [`TESTING.md`](TESTING.md).
+
+Still **unimplemented** in the Engine Browser milestone: the engine search
+handler in the worker, `ComputerSession`, preview computer mode (human White,
+computer Black, unnumbered, no rating or ladder position), PlayState/UI
+integration, pair-takeback integration and physical Android performance tests.
+Worker-only execution remains the design contract: no main-thread fallback, no
+COOP/COEP or SharedArrayBuffer requirement, termination for cancellation, stale
+result rejection via correlation fields, and fixed memory bounds. Local practice
+remains the default mode.
 
 ## Planned
 
 The following sequence is tentative and requires explicit approval before each
 milestone starts. None of these features exists in the codebase today.
 
-### 1. Browser engine worker and preview computer opponent (`feat/engine-browser`)
-
-Next approved PR, targeting `feature/foundation`; not started.
-
-- Worker-only execution: lazy-loaded Wasm engine in a Web Worker, with no
-  main-thread fallback. Default deployment does not require COOP/COEP or
-  SharedArrayBuffer; termination cancels external work, stale results are
-  rejected, and memory use stays within fixed bounds.
-- Preview computer mode: human White, computer Black, explicitly unnumbered /
-  no rating and no ladder position; local practice remains the default mode.
-- Define pair-takeback semantics for player/computer moves.
-- Dev-only Playwright browser tests; support Chrome, Edge, Firefox and Android
-  Chrome. The Samsung Galaxy A52s 5G is the first Android reference device, with
-  exact model, RAM, Android build, Chrome version, thermal and battery
-  conditions recorded; do not claim low-end support from it alone.
-
-### 2. 30-level difficulty ladder and calibration
+### 1. 30-level difficulty ladder and calibration
 
 - Implement 30 distinct difficulty profiles mapped to `LevelId 1..=30`;
   Level 30 carries the long-term ambition of a genuine Grandmaster-level
@@ -127,10 +150,10 @@ Next approved PR, targeting `feature/foundation`; not started.
 - Add perft/regression, strength-tier and performance tests; keep the kernel
   boundary replaceable behind the protocol.
 
-*Depends on the completed Engine Core milestone and the browser-worker
-integration.*
+*Depends on the completed Engine Core milestone and completion of the Engine
+Browser milestone.*
 
-### 3. Coach domain and dialogue system
+### 2. Coach domain and dialogue system
 
 - Introduce typed coach events and already-classified chess facts.
 - Build dialogue selection and Rook's voice for reactions/lessons; one crow coach
@@ -142,7 +165,7 @@ integration.*
 *Depends on the completed rules/history foundation; integrates with engine
 events.*
 
-### 4. Lessons, practice and progression
+### 3. Lessons, practice and progression
 
 - Interactive bite-sized lessons and adaptive practice.
 - Player progress, XP, streak and rating behavior with optional browser-local
@@ -152,11 +175,13 @@ events.*
 
 *Depends on rules/history, engine and coach milestones.*
 
-### 5. Release hardening (candidate)
+### 4. Release hardening (candidate)
 
-- Performance and bundle-size review, broader browser verification and
-  accessibility audit.
-- Automated browser test harness.
+- Performance and bundle-size review, broader browser verification (including
+  physical Android performance tests and the Samsung Galaxy A52s 5G with exact
+  device conditions recorded) and accessibility audit.
+- Expand the existing development-only Playwright browser harness beyond worker
+  packaging/transport to broader UI scenarios.
 - Public deployment instructions and versioned release packaging.
 
 ## Blocked

@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 /// Version of the browser-to-worker transport envelope.
 pub const WIRE_VERSION: u16 = 1;
 
-/// Maximum buffer length after which a probe index is rejected.
+/// Number of available transport-probe cases.
 ///
 /// The probe has one fixture per [`TRANSPORT_PROBE_VALUES`] entry.
 #[cfg(feature = "transport-probe")]

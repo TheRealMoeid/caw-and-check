@@ -1,23 +1,29 @@
 # Architecture
 
-This document describes the architecture that exists **today** at the Engine
-Core milestone (Rules & History merged into `feature/foundation`; Engine Core
-implemented on `feat/engine-core`, pending review) and separates it clearly
-from design contracts for later milestones. For file-level detail see
+This document describes the architecture that exists **today** at Engine
+Browser Gates 1 and 2 on `feat/engine-browser` (Engine Core is merged into
+`feature/foundation` through PR #3, merge commit
+`2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`) and separates it clearly from
+design contracts for later milestones. The full Engine Browser milestone is
+not complete. For file-level detail see
 [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md); for major decisions see the
 [ADRs](decisions/README.md).
 
 ## Scope Today
 
-Caw & Check is a client-only Rust/Leptos/WebAssembly application. The Rules &
-History milestone provides a working local board, and the Engine Core milestone
-adds a pure-Rust engine and protocol crates that are not yet wired to the
-browser UI:
+Caw & Check is a client-only Rust/Leptos/WebAssembly application. Rules &
+History provides a working local board, Engine Core adds pure-Rust engine and
+protocol crates, and Engine Browser Gates 1–2 add separate worker packaging and
+a versioned browser transport contract. The app consumes protocol and wire
+types but does not depend on `caw-and-check-engine`; the worker does not execute
+engine search yet:
 
 - a Cargo workspace with a browser app (`caw-and-check`), a pure domain crate
   (`caw-and-check-core`), a plain serializable protocol crate
-  (`caw-and-check-engine-protocol`) and a pure-Rust baseline engine
-  (`caw-and-check-engine`);
+  (`caw-and-check-engine-protocol`), a pure-Rust baseline engine
+  (`caw-and-check-engine`), a versioned transport envelope crate
+  (`caw-and-check-engine-wire`) and a separate worker package
+  (`caw-and-check-engine-worker`);
 - a responsive play screen with interactive legal chess for two local players;
 - legal-move highlighting, captures, castling, en passant and a focus-managed
   Q/R/B/N promotion dialog using native `<dialog>`;
@@ -41,18 +47,33 @@ browser UI:
   requests, responses, diagnostics, errors, stop reasons, validated
   `LevelId 1..=30` separate from `ProfileId`, and correlation fields for stale
   result rejection;
+- a versioned wire envelope (`WIRE_VERSION = 1`) around protocol v1, with a
+  `wasm32` `serde-wasm-bindgen` codec that serializes large integer types as
+  JavaScript `BigInt`, structured-clone transport instead of JSON, and
+  test-only `transport-probe` fixtures excluded from production bundles;
+- a separate lazy-loaded dedicated module Web Worker package that sends a typed
+  `Ready` handshake, validates envelope/version/message kinds, rejects
+  unsupported messages, and in production answers search requests with
+  `unsupported_message` because no search handler is implemented yet;
+- an app-side lazy worker service (`src/engine/worker.rs`) that creates at most
+  one module Worker on demand, tracks ready/busy/failed/disposed states and is
+  not yet connected to `PlayState` or any UI;
 - an engine profile registry containing only the unnumbered `preview-baseline`
   profile, with no character/coach data and no 30-level ladder;
 - native tests for rules, history, draws, review, the UI play controller,
-  engine core, protocol and vendored assets/licensing files, plus a native
-  benchmark binary;
+  engine core, protocol, wire envelope and vendored assets/licensing files; a
+  native benchmark binary; and a development-only Playwright harness under
+  `tests/browser/`;
 - this documentation set, including ADR-0008.
 
-It deliberately does **not** yet contain a browser worker or computer-opponent
-UI, numbered 30-level ladder, profile calibration, lesson content, coach
-dialogue, clocks, XP/streak/rating progression, persistence or a backend. Those
-are separate milestones; see [`ROADMAP.md`](ROADMAP.md). RustyNNUE is
-research/reference only and is not integrated.
+It deliberately does **not** yet contain an engine search handler in the
+worker, `ComputerSession`, preview computer-opponent UI, PlayState/UI
+integration, pair-takeback integration, a numbered 30-level ladder, profile
+calibration, lesson content, coach dialogue, clocks, XP/streak/rating
+progression, persistence or a backend. Physical Android performance tests have
+not been run, and the Samsung Galaxy A52s 5G has not been tested for this
+milestone. Those are subsequent milestones; see [`ROADMAP.md`](ROADMAP.md).
+RustyNNUE is research/reference only and is not integrated.
 
 ## Principles
 
@@ -107,6 +128,15 @@ index.html (Trunk entry; hashed CSS/JS/WASM references)
                   │      └─► local license links copied by Trunk
                   └─► ConfirmDialog             (components/dialogs.rs)
 
+Worker path (not yet connected to App/PlayState)
+  index.html ──► engine_worker_loader.js ──► engine_worker.js + engine_worker_bg.wasm
+                                                  (dedicated module Worker; typed Ready)
+  src/engine/worker.rs WorkerEngine ── lazy start() ──► one module Worker
+        │                                                   ▲
+        └── structured-clone WireEnvelope (BigInt, not JSON) ┘
+            synthetic transport-probe fixtures exist only in test-feature builds
+            production worker has no search handler
+
 PlayState (src/play.rs)
   ├─► Game (core) ──► Position / Move / Square ──► shakmaty::Chess
   ├─► ReviewCursor (core) — read-only ply selection
@@ -115,9 +145,23 @@ PlayState (src/play.rs)
 
 - `index.html` loads the stylesheet and the Trunk-generated module script; the
   generated JavaScript instantiates the WebAssembly binary and calls `mount()`.
+  It also declares the worker Rust target (`crates/engine-worker/Cargo.toml`,
+  `data-bin="engine_worker"`, `data-type="worker"`, `data-loader-shim`), so
+  Trunk emits `engine_worker_loader.js`, `engine_worker.js` and
+  `engine_worker_bg.wasm`. The worker is not fetched or started by loading the
+  production page.
 - `src/main.rs` sets `console_error_panic_hook` and calls
   `caw_and_check::mount()`. On non-`wasm32` targets `mount()` is a no-op so
-  native tests and tooling compile the library without a DOM.
+  native tests and tooling compile the library without a DOM. The
+  `transport-probe` link call is guarded by both `feature = "transport-probe"`
+  and `target_arch = "wasm32"`.
+- `src/engine/worker.rs` is a browser-only service separate from `PlayState`.
+  `WorkerEngine::start()` lazily creates a dedicated module Worker from the
+  root-relative `/engine_worker_loader.js`, waits for a compatible typed
+  `Ready`, allows one in-flight message, reports failure/disposal states and
+  terminates the Worker on disposal or drop. No app code currently calls this
+  service, and no search request/response handler, `ComputerSession`, preview
+  opponent or takeback integration exists.
 - `App` creates `PlayState::new()`, provides it as context and composes the
   presentation components. There is no router, store, network layer or
   persistence yet.
@@ -162,42 +206,57 @@ PlayState (src/play.rs)
 
 | Unit | Path | Responsibility | Depends on |
 | --- | --- | --- | --- |
-| `caw-and-check` (workspace root) | `Cargo.toml`, `src/` | Browser binary/library, Leptos views, `PlayState`, CSS and asset integration; root of the Cargo workspace and Trunk entry point | `caw-and-check-core`, `leptos`, `console_error_panic_hook` |
+| `caw-and-check` (workspace root) | `Cargo.toml`, `src/` | Browser binary/library, Leptos views, `PlayState`, CSS and asset integration; root of the Cargo workspace and Trunk main target | `caw-and-check-core`, `leptos`, `console_error_panic_hook`; on `wasm32`: `caw-and-check-engine-protocol`, `caw-and-check-engine-wire`, `js-sys`, `wasm-bindgen`, `web-sys` |
 | `caw-and-check-core` | `crates/chess-core/` | Pure-Rust piece identity and asset mapping, standard chess positions/moves/SAN/FEN, live games/history/draws, review cursor, and engine-supporting move-list/key/piece APIs | `shakmaty`, `arrayvec` |
 | `caw-and-check-engine-protocol` | `crates/engine-protocol/` | Versioned plain serializable engine requests, responses, diagnostics, limits, scores, errors, stop reasons, `LevelId` and `ProfileId`; no rules, search or character data | `serde` (`serde_json` in tests) |
 | `caw-and-check-engine` | `crates/engine/` | Pure-Rust baseline search/evaluation, fixed transposition table, profile registry, injectable clock/cancellation and native benchmark binary | `caw-and-check-core`, `caw-and-check-engine-protocol` |
+| `caw-and-check-engine-wire` | `crates/engine-wire/` | Versioned browser/worker transport envelope around protocol v1 types, `wasm32` `BigInt`/structured-clone codec and test-only transport-probe fixtures | `caw-and-check-engine-protocol`, `serde`; on `wasm32`: `serde-wasm-bindgen`, `wasm-bindgen` |
+| `caw-and-check-engine-worker` | `crates/engine-worker/` | Dedicated module Web Worker entry: typed `Ready` handshake, envelope validation/error replies and test-only probe echo; no chess search handler yet | on `wasm32`: `caw-and-check-engine-protocol`, `caw-and-check-engine-wire`, `console_error_panic_hook`, `js-sys`, `wasm-bindgen`, `web-sys` |
 
-The browser app does not depend on the engine or protocol crates yet; wiring a
-lazy Wasm worker and preview computer mode is the subsequent
-`feat/engine-browser` milestone. Future crates (curriculum, coach) will be added
-only when their first real functionality arrives.
+The browser app depends on protocol and wire types on `wasm32`, but not on
+`caw-and-check-engine`; the worker also does not depend on the engine yet and
+does not execute search. Engine Browser Gates 1–2 establish the worker
+packaging and transport boundary only; engine search execution,
+`ComputerSession`, preview computer mode, PlayState/UI integration and
+pair-takeback integration remain future work. Future crates (curriculum, coach)
+will be added only when their first real functionality arrives.
 
 ## Important Dependencies
 
 | Dependency | Version | Role | License |
 | --- | --- | --- | --- |
 | [`leptos`](https://github.com/leptos-rs/leptos) | `0.8.23` (`csr` feature) | Reactive UI framework compiled to WebAssembly | MIT |
-| [`console_error_panic_hook`](https://github.com/rustwasm/console_error_panic_hook) | `0.1.7` | Routes Rust panics to the browser console | MIT OR Apache-2.0 |
+| [`console_error_panic_hook`](https://github.com/rustwasm/console_error_panic_hook) | `0.1.7` | Routes Rust panics to the browser console (app and `wasm32` worker) | MIT OR Apache-2.0 |
 | [`shakmaty`](https://github.com/niklasf/shakmaty) | `0.31.0` | Standard chess rules, legal moves, SAN/FEN, FIDE-aware position equality and draw primitives; declared only by `caw-and-check-core` | GPL-3.0-or-later |
 | [`arrayvec`](https://github.com/bluss/arrayvec) | `0.7.9` | Fixed-capacity `MoveList` storage in `caw-and-check-core` | MIT OR Apache-2.0 |
-| [`serde`](https://github.com/serde-rs/serde) | `1.0.230` (`derive`) | Serialization derives for engine protocol types | MIT OR Apache-2.0 |
-| [`serde_json`](https://github.com/serde-rs/json) | `1.0.157` | Protocol round-trip tests only (dev-dependency) | MIT OR Apache-2.0 |
+| [`serde`](https://github.com/serde-rs/serde) | `1.0.230` (`derive`) | Serialization derives for engine protocol types and the browser wire envelope | MIT OR Apache-2.0 |
+| [`serde_json`](https://github.com/serde-rs/json) | `1.0.157` | Protocol/engine round-trip tests only (dev-dependency) | MIT OR Apache-2.0 |
+| [`serde-wasm-bindgen`](https://github.com/RReverser/serde-wasm-bindgen) | `0.6.5` | `wasm32`-only Rust/JavaScript value codec for the wire envelope, with large integer types as `BigInt` | MIT |
+| [`js-sys`](https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys) | `0.3.107` | `wasm32`-only JavaScript globals/function bindings for the app and worker | MIT OR Apache-2.0 |
+| [`wasm-bindgen`](https://github.com/wasm-bindgen/wasm-bindgen) | `0.2.130` | `wasm32`-only Rust/JavaScript bindings for app, wire and worker | MIT OR Apache-2.0 |
+| [`web-sys`](https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys) | `0.3.107` | `wasm32`-only `Worker` APIs in the app and `DedicatedWorkerGlobalScope`/`MessageEvent` in the worker | MIT OR Apache-2.0 |
 | [`caw-and-check-core`](../crates/chess-core/Cargo.toml) | workspace `0.1.0` | Local pure-Rust domain/rules crate | GPL-3.0-or-later |
-| [`caw-and-check-engine-protocol`](../crates/engine-protocol/Cargo.toml) | workspace `0.1.0` | Local plain data contract between app and engine | GPL-3.0-or-later |
+| [`caw-and-check-engine-protocol`](../crates/engine-protocol/Cargo.toml) | workspace `0.1.0` | Local plain data contract between app, wire, engine and worker | GPL-3.0-or-later |
 | [`caw-and-check-engine`](../crates/engine/Cargo.toml) | workspace `0.1.0` | Local pure-Rust baseline engine implementation | GPL-3.0-or-later |
+| [`caw-and-check-engine-wire`](../crates/engine-wire/Cargo.toml) | workspace `0.1.0` | Local versioned transport envelope and browser codec | GPL-3.0-or-later |
+| [`caw-and-check-engine-worker`](../crates/engine-worker/Cargo.toml) | workspace `0.1.0` | Local lazy dedicated Web Worker package | GPL-3.0-or-later |
 
 Build tooling: Rust 1.100.1 with the `wasm32-unknown-unknown` target and Trunk
 0.22.3. Trunk runs `cargo build --target wasm32-unknown-unknown`, invokes
 `wasm-bindgen` to generate JavaScript glue and the WebAssembly binary, processes
-`index.html` and copies assets. Transitive crates are locked in `Cargo.lock`;
-full third-party notices are in
+`index.html` and copies assets. For the worker target it emits the loader shim
+and binding files under stable names: `dist/engine_worker_loader.js`,
+`dist/engine_worker.js` and `dist/engine_worker_bg.wasm`. Transitive crates are
+locked in `Cargo.lock`; full third-party notices are in
 [`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 
-No probability model, persistence library or router is present. The engine and
-protocol crates are pure libraries compiled natively and checked for
-`wasm32-unknown-unknown`; no browser worker or runtime binding exists yet. The
-app crate has no direct `shakmaty`, engine or protocol dependency today.
-RustyNNUE is not a dependency.
+No probability model, persistence library or router is present. The engine,
+protocol and wire libraries compile natively and are checked for
+`wasm32-unknown-unknown`; the worker package is checked for
+`wasm32-unknown-unknown` and bundled by Trunk. The app crate has no direct
+`shakmaty` or engine dependency, and the worker has no engine dependency yet.
+The development-only Playwright harness (`tests/browser/`) uses
+`@playwright/test 1.66.1` and is not shipped. RustyNNUE is not a dependency.
 
 ## Rules, History and Draw Semantics
 
@@ -252,18 +311,32 @@ Detailed reasoning is in
 [ADR-0006](decisions/0006-shakmaty-rules-and-draws.md) and
 [ADR-0007](decisions/0007-history-review-takeback.md).
 
-## Engine Core Architecture (Not Yet Wired to the Browser)
+## Engine Core and Browser Transport Architecture
 
-The Engine Core milestone adds two pure crates behind a replaceable boundary:
+Engine Core (merged) provides the pure engine and protocol crates behind a
+replaceable boundary. Engine Browser Gates 1–2 (on `feat/engine-browser`, not
+merged) add the wire envelope and worker package; engine search is not yet
+connected to the worker:
 
 ```text
-future app / worker UI  ──►  caw-and-check-engine-protocol  ◄──  caw-and-check-engine
-(not yet connected)          (plain serde types, v1)             (search, eval, TT, profiles)
-                                                                          │
-                                                                          ▼
-                                                                 caw-and-check-core
-                                                                 (Shakmaty rules only)
+caw-and-check app (wasm32)          caw-and-check-engine-worker (wasm32)
+  WorkerEngine service                Ready handshake / error replies
+         │                                      │
+         └──────────► caw-and-check-engine-wire ◄┘  (WIRE_VERSION = 1, serde-wasm-bindgen
+                      envelope + BigInt codec       BigInt codec, structured clone, no JSON)
+                                  │
+                                  ▼
+                      caw-and-check-engine-protocol  ◄──  caw-and-check-engine
+                      (plain serde types, v1)            (search, eval, TT, profiles)
+                                                                   │
+                                                                   ▼
+                                                          caw-and-check-core
+                                                          (Shakmaty rules only)
 ```
+
+The app and worker use protocol and wire types, but neither depends on
+`caw-and-check-engine` yet; the engine stays behind the protocol for later
+search-handler wiring.
 
 - **Protocol (`crates/engine-protocol`):** `SearchRequest` carries protocol
   version, request id, generation, game id, live ply, current FEN, history
@@ -328,20 +401,76 @@ future app / worker UI  ──►  caw-and-check-engine-protocol  ◄──  caw
   [ADR-0008](decisions/0008-engine-core-protocol-and-profile-boundaries.md) for
   the full table and caveats.
 
+### Browser worker and transport (Gates 1–2)
+
+Engine Browser Gates 1–2 implement the packaging and transport boundary only:
+
+- **Wire envelope (`crates/engine-wire`):** `WIRE_VERSION = 1` wraps
+  unchanged protocol v1 payloads in a `WireEnvelope` with `wire_version`,
+  `kind` (`ready`, `search_request`, `search_response` or `error`), optional
+  protocol version/request/response/error payloads and (only with
+  `transport-probe`) a `probe_marker`. `WireErrorCode` distinguishes
+  `unsupported_wire_version`, `unsupported_message`, `malformed_message` and
+  `serialization_failed`. On `wasm32`, `codec::encode`/`decode` use
+  `serde-wasm-bindgen` with large integer types serialized as JavaScript
+  `BigInt` and maps kept as plain objects; messages cross `postMessage` by
+  structured clone, never JSON. The crate depends on protocol and
+  serialization only, never on a concrete engine.
+- **Test-only transport probe:** the `transport-probe` feature exposes six
+  synthetic boundary fixtures (0, 1, 2^53−1, 2^53, 2^63 and `u64::MAX`) that
+  echo `u64` fields through the real codec. It is enabled only in
+  `tests/browser/fixtures/transport_probe.html` builds and must be absent from
+  production app and worker bundles.
+- **Worker package (`crates/engine-worker`):** Trunk builds `engine_worker` as
+  a `data-type="worker"` module worker with loader shim and `web` bindgen
+  target, emitting the stable files `engine_worker_loader.js`,
+  `engine_worker.js` and `engine_worker_bg.wasm`. The worker installs one
+  `onmessage` handler, posts a typed `Ready` envelope (`wire_version: 1`,
+  `protocol_version: 1`), rejects unsupported envelope versions and message
+  kinds with structured transport errors, and does not include a chess search
+  handler: production `SearchRequest` messages receive
+  `unsupported_message` / `"engine search is not implemented in this worker
+  build"`. With `transport-probe` it returns synthetic responses instead.
+- **App service (`src/engine/worker.rs`):** `WorkerEngine` is constructed
+  inertly; `start()` lazily creates at most one dedicated module `Worker` from
+  `/engine_worker_loader.js`, waits for the typed `Ready` handshake with
+  matching protocol version, tracks `Absent`/`Starting`/`Ready`/`Busy`/
+  `Failed`/`Disposed`, permits one message in flight, fails closed on worker
+  errors or malformed messages, and terminates the Worker on `dispose()` or
+  drop. It is not stored in reactive signals, not called by the app UI and
+  currently has no caller in `PlayState`. There is no main-thread fallback.
+- **Deployment requirements:** root deployment only (worker URLs are
+  root-relative); JS served as `text/javascript`, Wasm as `application/wasm`;
+  no COOP/COEP or SharedArrayBuffer required. Because the worker filenames are
+  unhashed, production hosts must revalidate them rather than marking them
+  immutable. Not yet implemented in this milestone: engine search execution,
+  `ComputerSession`, preview computer mode, `PlayState`/UI integration and
+  pair-takeback integration.
+
 ## Build and Asset Pipeline
 
 1. `index.html` declares the Trunk CSS link (`styles/main.css`), a `copy-dir`
    for `assets/`, and `copy-file` directives for `LICENSE` and
+   `THIRD_PARTY_NOTICES.md`. It also declares the root Rust app target and the
+   `engine_worker` Rust worker target (`data-type="worker"`,
+   `data-loader-shim`, `data-bindgen-target="web"`).
+2. `Trunk.toml` sets `target = "index.html"`, `dist = "dist"`, serves on
+   `127.0.0.1:8080` and watches `src`, `crates/chess-core/src`,
+   `crates/engine-protocol/src`, `crates/engine-wire/src`,
+   `crates/engine-worker/src`, the protocol/wire/worker `Cargo.toml` files,
+   `Cargo.toml`, `Cargo.lock`, `styles`, `assets`, `index.html`, `LICENSE` and
    `THIRD_PARTY_NOTICES.md`.
-2. `Trunk.toml` sets `target = "index.html"`, `dist = "dist"`, watches `src`,
-   `crates/chess-core/src`, `styles`, `assets`, `index.html`, `LICENSE` and
-   `THIRD_PARTY_NOTICES.md`, and serves on `127.0.0.1:8080`.
 3. `trunk build` produces a debug Wasm bundle in `dist/`; `trunk build --release`
-   produces the optimized release bundle. Both are generated artifacts and are
-   ignored by Git.
+   produces the optimized release bundle. Both include hashed app assets plus
+   the stable `engine_worker_loader.js`, `engine_worker.js` and
+   `engine_worker_bg.wasm` files, and are generated artifacts ignored by Git.
+   `trunk build tests/browser/fixtures/transport_probe.html --dist dist-test`
+   builds the test-only probe fixture (and its release equivalent is
+   `trunk build tests/browser/fixtures/transport_probe.html --dist dist-test --release`).
 4. Assets are referenced by browser-relative paths such as
    `assets/pieces/sahne/wk.svg`; CSS fonts use root-relative
-   `/assets/fonts/...`. Deploy `dist/` at the site root.
+   `/assets/fonts/...`. Deploy `dist/` at the site root and configure
+   revalidation for the unhashed worker files.
 
 ## Design Decisions
 
@@ -422,9 +551,11 @@ aspect container. A native test checks its PNG signature and dimensions.
 
 ## Contracts for Future Milestones (Not Implemented)
 
-These are design agreements that guide upcoming work. No corresponding browser
-worker, numbered ladder, dialogue engine or UI has been implemented yet beyond
-the Engine Core protocol/engine crates and the static coach card.
+These are design agreements that guide upcoming work. Beyond the Engine Core
+protocol/engine crates, the Engine Browser Gates 1–2 worker packaging/transport
+contract and the static coach card, no corresponding engine search handler,
+computer-opponent UI, numbered ladder or dialogue engine has been implemented
+yet.
 
 ### Bot strength and coach identity
 
@@ -449,22 +580,28 @@ map can associate levels with other characters without changing engine code. No
 30-level ladder, calibration suite, dialogue bank or character roster is
 implemented yet.
 
-### Browser engine worker and preview computer mode (approved next milestone)
+### Browser engine worker and preview computer mode (Gates 1–2 implemented)
 
-The planned `feat/engine-browser` work will connect the protocol to a
-lazy-loaded Wasm engine in a Web Worker, with **no main-thread fallback**.
-Default deployment does not require COOP/COEP or SharedArrayBuffer; external
-cancellation terminates the worker and stale responses are rejected using the
-protocol correlation fields; worker memory stays within fixed bounds
-(including the engine's fixed transposition table). The initial user-facing
-scope is a preview computer mode — human White, computer Black, unnumbered and
-without rating or ladder position, with local practice remaining the default
-mode — plus explicit pair-takeback semantics. Browser verification will use
-dev-only Playwright tests across Chrome, Edge, Firefox and Android Chrome, with
-the Samsung Galaxy A52s 5G as the first Android reference device; exact model,
-RAM, Android build, Chrome version, thermal and battery conditions must be
-recorded, and that device must not be used to claim low-end support. None of
-this worker/UI code exists yet.
+Engine Browser Gates 1–2 on `feat/engine-browser` implement separate worker
+packaging, the versioned wire envelope/`BigInt` codec and the dev-only
+Playwright harness for packaging and transport. The remaining milestone work is
+**not yet implemented**: the engine search handler in the worker,
+`ComputerSession`, the preview computer mode (human White, computer Black,
+unnumbered, no rating or ladder position), `PlayState`/UI integration and
+explicit pair-takeback semantics. The intended contract remains worker-only
+execution with **no main-thread fallback**, no COOP/COEP or SharedArrayBuffer
+requirement, termination for external cancellation, rejection of stale
+responses using protocol correlation fields, and fixed worker memory bounds
+including the engine's transposition table. Local practice remains the default
+mode.
+
+Physical Android performance testing remains unimplemented; the Samsung Galaxy
+A52s 5G has not been tested for this milestone. Any future physical-device run
+must record exact model, RAM, Android build, Chrome version, thermal and
+battery conditions and must not be used to claim low-end support. Current
+automated browser evidence covers Playwright-managed Chromium, Playwright-managed
+Firefox and installed Microsoft Edge only; installed Google Chrome was
+unavailable.
 
 ### Persistence, clocks and rated play
 
@@ -477,29 +614,46 @@ takeback in local practice and resets on a new game.
 
 - `cargo test --workspace` runs app `PlayState` and board keyboard/roving
   helper unit tests, core unit tests, rules and history integration tests,
-  asset/license integration tests, protocol tests, engine unit tests and engine
-  integration tests (90 tests at the Engine Core milestone, correctness
-  revision).
+  asset/license integration tests, protocol tests, wire-envelope tests, engine
+  unit tests and engine integration tests (93 tests at Engine Browser Gates
+  1–2).
+- `cargo check -p caw-and-check --features transport-probe` verifies the native
+  root app compiles with the probe feature (the call is guarded to `wasm32`).
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings` and
   strict `cargo doc --workspace --no-deps` (with `RUSTDOCFLAGS="-D warnings"`)
   cover style, lints and public API documentation.
 - `cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib`
   verifies the pure engine/protocol libraries compile without a native clock.
+  The wire and worker crates are also checked for `wasm32-unknown-unknown` with
+  and without `transport-probe`.
 - `cargo run --release -p caw-and-check-engine --bin engine-bench` records
   native benchmark evidence; it is a development tool, not bundled.
-- `trunk build` and `trunk build --release` verify the browser bundle.
-- Manual/scripted browser verification against a local static server checks
+- `trunk build` and `trunk build --release` verify the browser bundle and its
+  stable worker files. The two probe-fixture builds with
+  `tests/browser/fixtures/transport_probe.html` verify the test-only feature
+  bundle.
+- The dev-only Playwright harness in `tests/browser/` runs 6 tests against
+  three projects (Playwright-managed Chromium, Playwright-managed Firefox and
+  installed Microsoft Edge), giving 18 passed per artifact set for both debug
+  and release builds. Installed Google Chrome was unavailable and the Samsung
+  Galaxy A52s 5G has not been tested. These tests cover worker packaging,
+  production/probe isolation and `BigInt` transport boundaries, not a computer
+  opponent.
+- Manual browser verification against a local static server still checks
   layout, asset loading, fonts, offlining and interactive/accessibility states
-  at desktop, tablet and mobile widths. The last browser pass was Rules &
-  History; Engine Core changed no UI and re-ran both Trunk builds. See
-  [`TESTING.md`](TESTING.md) for the procedure and current results.
+  at desktop, tablet and mobile widths. The last UI browser pass was Rules &
+  History. See [`TESTING.md`](TESTING.md) for the procedure and current
+  results.
 
 ## Known Limitations
 
-- The baseline engine and protocol exist as pure crates but are not connected
-  to the app: no browser worker, computer-opponent UI, numbered 30-level
-  ladder, calibration, lessons, coach dialogue, clocks, XP, streaks, rating or
-  persistence.
+- The baseline engine and protocol exist as pure crates; the separate worker
+  package and wire envelope exist, but the app does not depend on
+  `caw-and-check-engine`, the worker has no search handler, and there is no
+  `ComputerSession`, preview computer opponent, numbered 30-level ladder,
+  calibration, lessons, coach dialogue, clocks, XP, streaks, rating or
+  persistence. Engine Browser Gates 1–2 are not the complete Engine Browser
+  milestone.
 - Draw claims by declared intended move are not implemented; claims are only
   for the current position via explicit UI buttons. The engine models
   claimable threefold/50-move draws as optional zero-score actions at internal
@@ -512,5 +666,6 @@ takeback in local practice and resets on a new game.
 - Player strips show local two-sided roles and turn state; there is no account
   or rated opponent model.
 - No backend, online play, telemetry or runtime third-party requests.
-- There is no committed automated browser test harness; browser verification is
-  a documented manual/scripted checklist.
+- The committed browser harness is development-only and currently covers worker
+  packaging and transport; broader UI regression coverage remains a manual
+  checklist.
