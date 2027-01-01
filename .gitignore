@@ -1,6 +1,10 @@
 /target/
 /dist/
+/dist-test/
 .trunk/
+/tests/browser/node_modules/
+/tests/browser/playwright-report/
+/tests/browser/test-results/
 .DS_Store
 Thumbs.db
 .idea/

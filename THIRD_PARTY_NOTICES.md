@@ -118,51 +118,73 @@ the app's `dist/` output.
 | --- | --- | --- | --- | --- |
 | Rust toolchain (`rustc`, `cargo`) | 1.100.1 verified | The Rust Project Developers; <https://github.com/rust-lang/rust> | MIT OR Apache-2.0 | Also uses the `wasm32-unknown-unknown` target |
 | Trunk | 0.22.3 | Trunk contributors; <https://github.com/trunk-rs/trunk> and <https://trunkrs.dev/> | MIT | Official Windows release binary verified against SHA-256 `6ad38793f25fc47ca1c7c9722a944b0708a9faaa2207b1e51dc37d31476545ac` before installation |
-| Node.js | 24.22.3 | OpenJS Foundation contributors; <https://nodejs.org/> | MIT | Used only for the temporary headless-browser verification script; not required to build or run the app |
-| Microsoft Edge | 159.0.4402.72 | Microsoft; <https://www.microsoft.com/edge> | Proprietary | Used only as the verification browser; not required to build or run the app |
+| Node.js | 24.22.3 | OpenJS Foundation contributors; <https://nodejs.org/> | MIT | Development-only runtime for the Playwright harness under `tests/browser/`; not required to build or run the app and not bundled |
+| `@playwright/test` | 1.66.1 | Microsoft Corporation; <https://github.com/microsoft/playwright> | Apache-2.0 | Development-only browser verification harness dependency (locked `devDependency` under `tests/browser/`); not a shipped runtime dependency |
+| Microsoft Edge | 159.0.4402.78 | Microsoft; <https://www.microsoft.com/edge> | Proprietary | Installed browser channel used for verification; not required to build or run the app |
 
 ## Direct Rust Dependencies
 
 All workspace packages declare `publish = false`. The app (`caw-and-check`)
-depends on the local `caw-and-check-core` plus the two direct crates
-`leptos` and `console_error_panic_hook`. The pure core crate
-(`caw-and-check-core`) depends on `shakmaty` and `arrayvec`; the plain data
-protocol crate (`caw-and-check-engine-protocol`) depends on `serde`; and the
-pure baseline engine crate (`caw-and-check-engine`) depends on
-`caw-and-check-core` and `caw-and-check-engine-protocol`. `serde_json` is a
-development-only dependency of the protocol and engine crates.
+depends on the local `caw-and-check-core` plus the direct crates `leptos` and
+`console_error_panic_hook`; on `wasm32` targets it also directly depends on the
+local `caw-and-check-engine-protocol` and `caw-and-check-engine-wire` crates
+plus `js-sys`, `wasm-bindgen` and `web-sys` (features `ErrorEvent`,
+`MessageEvent`, `Worker`, `WorkerOptions` and `WorkerType`). The app does not
+depend on `caw-and-check-engine`. The pure core crate (`caw-and-check-core`)
+depends on `shakmaty` and `arrayvec`; the plain data protocol crate
+(`caw-and-check-engine-protocol`) depends on `serde`; and the pure baseline
+engine crate (`caw-and-check-engine`) depends on `caw-and-check-core` and
+`caw-and-check-engine-protocol`. The wire crate
+(`caw-and-check-engine-wire`) depends on `caw-and-check-engine-protocol` and
+`serde`, plus `serde-wasm-bindgen` and `wasm-bindgen` on `wasm32` targets. The
+worker crate (`caw-and-check-engine-worker`) has `wasm32`-only dependencies on
+`caw-and-check-engine-protocol`, `caw-and-check-engine-wire`,
+`console_error_panic_hook`, `js-sys`, `wasm-bindgen` and `web-sys` (features
+`DedicatedWorkerGlobalScope` and `MessageEvent`); it does not depend on
+`caw-and-check-engine` yet. `serde_json` is a development-only dependency of
+the protocol and engine crates.
 
 | Crate | Version | Author | Source | License | Role |
 | --- | --- | --- | --- | --- | --- |
 | `leptos` | 0.8.23 (`csr` feature) | Greg Johnston | <https://github.com/leptos-rs/leptos> | MIT | Reactive UI framework compiled to WebAssembly |
-| `console_error_panic_hook` | 0.1.7 | Nick Fitzgerald | <https://github.com/rustwasm/console_error_panic_hook> | Apache-2.0 OR MIT | Routes Rust panics to the browser console |
+| `console_error_panic_hook` | 0.1.7 | Nick Fitzgerald | <https://github.com/rustwasm/console_error_panic_hook> | Apache-2.0 OR MIT | Routes Rust panics to the browser console (app, and the engine worker on `wasm32`) |
 | `shakmaty` | 0.31.0 | Niklas Fiekas (no authors declared in crate metadata) | <https://github.com/niklasf/shakmaty> | GPL-3.0-or-later | Standard chess rules, legal moves, FEN/SAN, position equality and draw detection, used only by `caw-and-check-core` |
 | `arrayvec` | 0.7.9 | bluss | <https://github.com/bluss/arrayvec> | MIT OR Apache-2.0 | Fixed-capacity `MoveList` storage, used only by `caw-and-check-core` |
-| `serde` | 1.0.230 (`derive` feature) | Erick Tryzelaar, David Tolnay | <https://github.com/serde-rs/serde> | MIT OR Apache-2.0 | Serialization derives for plain engine protocol types |
+| `serde` | 1.0.230 (`derive` feature) | Erick Tryzelaar, David Tolnay | <https://github.com/serde-rs/serde> | MIT OR Apache-2.0 | Serialization derives for plain engine protocol types and the browser wire envelope |
 | `serde_json` | 1.0.157 | No authors declared in crate metadata | <https://github.com/serde-rs/json> | MIT OR Apache-2.0 | JSON round-trip tests in the protocol/engine crates only (dev-dependency) |
+| `js-sys` | 0.3.107 | The wasm-bindgen Developers | <https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys> | MIT OR Apache-2.0 | `wasm32`-only direct dependency of the app and engine worker for JavaScript globals and function bindings |
+| `serde-wasm-bindgen` | 0.6.5 | Ingvar Stepanyan <me@rreverser.com> | <https://github.com/RReverser/serde-wasm-bindgen> | MIT | `wasm32`-only Rust/JavaScript codec for the wire envelope, serializing large integer types as `BigInt` |
+| `wasm-bindgen` | 0.2.130 | The wasm-bindgen Developers | <https://github.com/wasm-bindgen/wasm-bindgen> | MIT OR Apache-2.0 | `wasm32`-only direct dependency of the app, wire and worker crates for Rust/JavaScript bindings |
+| `web-sys` | 0.3.107 | The wasm-bindgen Developers | <https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys> | MIT OR Apache-2.0 | `wasm32`-only Web API bindings for app `Worker` creation and engine-worker `DedicatedWorkerGlobalScope`/`MessageEvent` handling |
 
-`caw-and-check-core`, `caw-and-check-engine-protocol` and `caw-and-check-engine`
-are original project code under the root
-[GPL-3.0-or-later license](LICENSE). `shakmaty` is used only inside that pure
-core crate and is not exposed to the browser or engine crates directly; its
-GPL-3.0-or-later terms are compatible with the project's license. RustyNNUE is
-not integrated and is not present in the dependency graph or repository.
+`caw-and-check-core`, `caw-and-check-engine-protocol`, `caw-and-check-engine`,
+`caw-and-check-engine-wire` and `caw-and-check-engine-worker` are original
+project code under the root [GPL-3.0-or-later license](LICENSE). `shakmaty` is
+used only inside that pure core crate and is not exposed to the browser or
+engine crates directly; its GPL-3.0-or-later terms are compatible with the
+project's license. RustyNNUE is not integrated and is not present in the
+dependency graph or repository.
 
 ## Transitive Rust Dependencies
 
-`Cargo.lock` pins **191 third-party Rust packages** (including build and
+`Cargo.lock` pins **192 third-party Rust packages** (including build and
 platform-specific dependencies) across the workspace graph. The inventory below
 is generated from `cargo metadata --format-version 1 --locked` and was last
-updated for the Engine Core milestone; it grew from 180 packages at the
+updated for the Engine Browser Gates 1–2; it grew from 180 packages at the
 foundation milestone to 191 at Rules & History with `shakmaty`, `arrayvec`,
 `autocfg`, `bincode`, `bincode_derive`, `bitflags`, `btoi`, `nohash-hasher`,
 `num-traits`, `unty` and `virtue`. Engine Core added only the local workspace
 crates `caw-and-check-engine` and `caw-and-check-engine-protocol` and made
 `arrayvec`, `serde` and `serde_json` direct dependencies, so the third-party
-count remains **191** and no third-party table rows changed. Versions, licenses,
-authors where declared in crate metadata, and repository URLs are recorded per
-package. Where a crate does not declare authors, the table says so; consult its
-repository for copyright holders and any NOTICE file.
+count remained **191** and no third-party table rows changed. Engine Browser
+Gates 1–2 added the local `caw-and-check-engine-wire` and
+`caw-and-check-engine-worker` crates and made `js-sys`, `wasm-bindgen`,
+`web-sys` and `serde-wasm-bindgen` direct (target-specific) dependencies; only
+`serde-wasm-bindgen 0.6.5` is new to the registry inventory, bringing the count
+to **192**. Versions, licenses, authors where declared in crate metadata, and
+repository URLs are recorded per package. Where a crate does not declare
+authors, the table says so; consult its repository for copyright holders and any
+NOTICE file.
 
 **Attribution and redistribution requirements for Rust crates:**
 
@@ -316,6 +338,7 @@ that remain in the lockfile.
 | `semver` | 1.0.28 | MIT OR Apache-2.0 | `David Tolnay <dtolnay@gmail.com>` | <https://github.com/dtolnay/semver> |
 | `send_wrapper` | 0.6.0 | MIT/Apache-2.0 | `Thomas Keh` | <https://github.com/thk1/send_wrapper> |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | `Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>` | <https://github.com/serde-rs/serde> |
+| `serde-wasm-bindgen` | 0.6.5 | MIT | `Ingvar Stepanyan <me@rreverser.com>` | <https://github.com/RReverser/serde-wasm-bindgen> |
 | `serde_core` | 1.0.230 | MIT OR Apache-2.0 | `Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>` | <https://github.com/serde-rs/serde> |
 | `serde_derive` | 1.0.230 | MIT OR Apache-2.0 | `Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>` | <https://github.com/serde-rs/serde> |
 | `serde_json` | 1.0.157 | MIT OR Apache-2.0 | `Not declared in crate metadata` | <https://github.com/serde-rs/json> |

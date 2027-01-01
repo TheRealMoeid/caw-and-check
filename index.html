@@ -18,6 +18,22 @@
     <link data-trunk rel="copy-file" href="THIRD_PARTY_NOTICES.md" />
   </head>
   <body>
+    <link
+      data-trunk
+      rel="rust"
+      href="Cargo.toml"
+      data-bin="caw-and-check"
+      data-type="main"
+    />
+    <link
+      data-trunk
+      rel="rust"
+      href="crates/engine-worker/Cargo.toml"
+      data-bin="engine_worker"
+      data-type="worker"
+      data-loader-shim
+      data-bindgen-target="web"
+    />
     <noscript>
       <div style="max-width: 42rem; margin: 4rem auto; padding: 1.5rem; font-family: sans-serif; color: #1f2c33; background: #fffdf8; border: 2px solid #1f2c33; border-radius: 1rem;">
         <h1 style="margin-top: 0;">Caw &amp; Check needs JavaScript</h1>

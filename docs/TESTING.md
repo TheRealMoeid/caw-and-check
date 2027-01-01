@@ -4,6 +4,16 @@ This document explains how Caw & Check is tested today, the exact commands to
 reproduce those checks, and what is not yet covered. Update it whenever tests
 or verification procedures change.
 
+Engine Core is merged into `feature/foundation` through PR #3 (merge commit
+`2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`). Engine Browser Gates 1 and 2 are
+implemented on `feat/engine-browser`; the separate worker package, versioned
+wire envelope, `BigInt` codec and browser verification harness exist. The app
+depends on protocol and wire types but not on `caw-and-check-engine`; the
+worker does not execute engine search yet. `ComputerSession`, the preview
+opponent, PlayState/UI integration, pair-takeback integration and physical
+Android performance tests (including the Samsung Galaxy A52s 5G) remain
+unimplemented, so the full Engine Browser milestone is not complete.
+
 ## Test Categories
 
 | Category | What it checks | Where |
@@ -14,31 +24,44 @@ or verification procedures change.
 | App unit tests (10) | `PlayState` (8): selection/legal targets and live move updates; review navigation read-only isolation; active-square tracking across moves/review/takeback/reset; explicit promotion choice; cancellation restores destination without playing the move; check/checkmate king-square highlighting; takeback confirmation/unrated marking; status text for ongoing/checkmate/draw. Board helpers (2): arrow-key movement/clamping at board edges; roving tabindex exposes exactly one tabbable square | `src/play.rs`, `src/board.rs` |
 | Asset/license integration tests (6) | All 12 Sahne SVGs exist with original `viewBox="0 0 100 100"` and no remote references; MIT-0 license is preserved; `Untitled.png` is a real PNG with 517 × 609 dimensions; shell/license assets exist and are non-empty; `LICENSE` and `THIRD_PARTY_NOTICES.md` are copied by Trunk and embedded in the About dialog; runtime sources (`src/`, `styles/`) contain no `http://` or `https://` URLs | `tests/foundation_assets.rs` |
 | Protocol tests (4) | `LevelId` restricted to 1–30 (including JSON rejection of 31); `ProfileId` validation and string serialization; request/success-response JSON round-trip with a structurally valid `ply`/`history_keys` shape; error response preserves request/generation/game/ply identity | `crates/engine-protocol/src/lib.rs` |
+| Wire envelope tests (3) | Versioned `Ready` envelope is empty and carries wire/protocol versions; transport errors keep category and detail; test-only probe API surface is absent without `transport-probe` (4 tests when the feature is enabled) | `crates/engine-wire/src/lib.rs` |
 | Engine unit tests (18) | Evaluation colour symmetry, material monotonicity/bishop pair and tempo bonus; built-in registry contains only unnumbered `preview-baseline`; numbered levels 1–30 supported by the model; duplicate ids/levels and invalid defaults rejected; request overrides and explicit zeros; mate score TT adjustment/conversion; repetition count cap; repetition-context suffix relevance; optional claimable draws for winner/loser; automatic draws and checkmate precedence; stale-context bound rejection and matching-context cutoff; PV extraction rejection of mismatched context/halfmove and context updates across reversible/irreversible moves; TT allocation bound/zero-disable, generation/full-key verification, context field and depth replacement | `crates/engine/src/eval.rs`, `profile.rs`, `search.rs`, `tt.rs` |
 | Engine integration tests (19) | Mate-in-one; quiet-move checkmate precedence at halfmove 99/149; KQK forced mate; free-piece capture; queen promotion; legal balanced start position; zero depth/node/soft/hard budgets return legal fallback; cancellation before/during search; hard and soft fake-clock deadlines; node ceiling never exceeded; determinism across engine reuse/fresh engine/TT disabled; terminal positions (checkmate, stalemate, insufficient material, 75-move, fivefold root); claimable root draws with structurally valid histories; same FEN reached by different move sequences (fivefold terminal vs threefold claimable); repetition-history search with TT on/off agreement; 50-move avoidance; invalid history lengths (`ply` mismatch and `u32::MAX`) and other structured invalid-request errors/recovery | `crates/engine/tests/engine.rs` |
 | Format check | Rust code matches `rustfmt` | `cargo fmt --all -- --check` |
 | Lint check | Workspace has no warnings under Clippy across all targets | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Documentation build | Public Rust API docs build without dependency docs and with warnings denied (including missing docs) | `$env:RUSTDOCFLAGS = "-D warnings"; cargo doc --workspace --no-deps` |
-| Wasm library check | Protocol and engine libraries compile for `wasm32-unknown-unknown` without native-only clock code; not yet bundled into the app | `cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib` |
+| Native root probe-feature check | Native root `caw-and-check` compiles with `transport-probe` enabled; `link_probe()` is guarded by both the feature and `target_arch = "wasm32"` | `cargo check -p caw-and-check --features transport-probe` |
+| Wasm library checks | Protocol and engine libraries compile for `wasm32-unknown-unknown` without native-only clock code; wire and worker libraries/binaries compile with and without `transport-probe` | `cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib`; wire/worker checks below |
 | Native engine benchmark | Development measurement of fixed positions, node counts, durations, scores and PVs; not a correctness gate and not bundled | `cargo run --release -p caw-and-check-engine --bin engine-bench` |
-| Browser bundle builds | Trunk compiles the Wasm app and produces a loadable static bundle in debug and release modes, including copied `LICENSE` and `THIRD_PARTY_NOTICES.md` | `trunk build`, `trunk build --release` |
-| Manual/scripted browser verification | Layout, asset loading, fonts, responsive behaviour, interactive play/review/draw/takeback/dialog states, accessibility labels and console/network health in a real browser | Checklist below |
+| Browser bundle builds | Trunk compiles the app and separate worker into loadable static bundles in debug and release modes, including copied `LICENSE`/`THIRD_PARTY_NOTICES.md` and stable worker loader/JS/Wasm files; probe-fixture builds enable the test-only feature | `trunk build`, `trunk build --release`, probe-fixture builds below |
+| Browser verification harness (dev-only) | Root worker assets and MIME types, no isolation headers, lazy module Worker startup and typed `Ready`, `BigInt` boundary round-trips through the real worker, probe absence from production; 6 tests across configured browser projects | `cd tests/browser; npm ci; npm test` |
+| Manual browser verification | Layout, asset loading, fonts, responsive behaviour, interactive play/review/draw/takeback/dialog states, accessibility labels and console/network health in a real browser | Checklist below |
 
-There is still no browser worker, computer-opponent UI, numbered ladder,
-calibration, lesson, persistence or committed automated browser harness. Pure
-chess logic additions belong in native tests in `caw-and-check-core`; engine
-logic belongs in `crates/engine` tests plus protocol round-trip tests;
-controller logic belongs in `src/play.rs` tests; UI interactions should add
-automated tests where practical.
+Engine Browser Gates 1–2 include worker packaging, the wire envelope/`BigInt`
+codec and the dev-only Playwright harness. There is still no engine search
+handler in the worker, `ComputerSession`, preview computer-opponent UI,
+PlayState/UI integration, pair-takeback integration, numbered ladder,
+calibration, lessons, persistence or physical Android performance test suite.
+Pure chess logic additions belong in native tests in `caw-and-check-core`;
+engine logic belongs in `crates/engine` tests plus protocol round-trip tests;
+wire envelope logic belongs in `crates/engine-wire`; controller logic belongs
+in `src/play.rs` tests; browser worker/browser package behaviour belongs in the
+Playwright harness where practical.
 
 ## Prerequisites
 
 - Rust 1.100.1 verified (edition 2024 requires Rust 1.85+).
 - `wasm32-unknown-unknown` target installed.
 - Trunk 0.22.3.
-- A modern browser for manual/scripted checks (foundation verification used
-  Microsoft Edge 159; Rules & History verification used a Playwright-controlled
-  Chromium browser).
+- A modern browser for manual/scripted checks. Engine Browser Gates 1–2
+  verification used Playwright-managed Chromium, Playwright-managed Firefox and
+  installed Microsoft Edge 159.0.4402.78; installed Google Chrome was
+  unavailable and was not tested. The Samsung Galaxy A52s 5G has not been tested
+  for this milestone.
+- Optional, for the development-only browser harness only: Node.js 24.22.3
+  (verified), `npm ci` in `tests/browser/` to install locked
+  `@playwright/test` 1.66.1, and `npx playwright install chromium firefox` for
+  Playwright-managed browsers. These are not required to build or run the app.
 
 ```powershell
 rustup target add wasm32-unknown-unknown
@@ -52,13 +75,36 @@ Run all of these from the repository root in PowerShell:
 ```powershell
 cargo fmt --all -- --check
 cargo test --workspace
+cargo check -p caw-and-check --features transport-probe
 cargo clippy --workspace --all-targets -- -D warnings
 $env:RUSTDOCFLAGS = "-D warnings"
 cargo doc --workspace --no-deps
 cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib
+cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-wire --lib
+cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-wire --features transport-probe --lib
+cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-worker --bin engine_worker
+cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-worker --bin engine_worker --features transport-probe
 trunk build
 trunk build --release
+trunk build tests/browser/fixtures/transport_probe.html --dist dist-test
+trunk build tests/browser/fixtures/transport_probe.html --dist dist-test --release
 ```
+
+Then, from `tests/browser/`:
+
+```powershell
+npm ci
+npx playwright install chromium firefox   # once, if managed browsers are absent
+npm test
+```
+
+The Playwright config starts static servers for `dist/` at
+`http://127.0.0.1:4173` and `dist-test/` at `http://127.0.0.1:4174` with
+`serve-dist.mjs` (JavaScript as `text/javascript`, Wasm as `application/wasm`,
+no COOP/COEP headers). Run `npm test` once with the debug production/fixture
+builds in place, then rebuild release production/fixture artifacts and run it
+again. On Trunk 0.22.3, `--release` must come after the fixture target
+(`trunk build tests/browser/fixtures/transport_probe.html --dist dist-test --release`).
 
 `RUSTDOCFLAGS` persists for the rest of the PowerShell session; start a fresh
 shell if you need to clear it.
@@ -69,9 +115,11 @@ Optional focused commands:
 # Only the pure domain crate tests (unit + rules + history)
 cargo test -p caw-and-check-core
 
-# Only the protocol / engine tests
+# Only the protocol / engine / wire tests
 cargo test -p caw-and-check-engine-protocol
 cargo test -p caw-and-check-engine
+cargo test -p caw-and-check-engine-wire
+cargo test -p caw-and-check-engine-wire --features transport-probe
 
 # Native release benchmark (development only; fixed sample positions)
 cargo run --release -p caw-and-check-engine --bin engine-bench
@@ -90,22 +138,29 @@ cargo doc --workspace --no-deps --open
 `trunk build --release` optimizes the Wasm bundle and writes the deployable
 site to `dist/`. Neither `target/` nor `dist/` is committed.
 
-## Current Results (Engine Core Milestone)
+## Current Results (Engine Browser Gates 1–2)
 
-Recorded on 2026-12-31 on Windows 11 Pro (build 26200), AMD Ryzen 7 6800H
+Recorded on 2027-01-01 on Windows 11 Pro (build 26200), AMD Ryzen 7 6800H
 (8 cores/16 logical threads, 3.2 GHz max), 15.2 GB usable RAM, Rust 1.100.1,
-Cargo 1.100.1 and Trunk 0.22.3 (correctness revision of the Engine Core
-milestone):
+Cargo 1.100.1, Trunk 0.22.3, Node.js 24.22.3 and `@playwright/test` 1.66.1
+(Engine Browser Gates 1–2 correction revision on `feat/engine-browser`):
 
 | Command | Result |
 | --- | --- |
 | `cargo fmt --all -- --check` | Passed with no diff |
-| `cargo test --workspace` | **90 passed, 0 failed** — 10 app unit tests (8 `PlayState`, 2 board keyboard/roving helpers), 6 asset/license integration tests, 8 core unit tests, 12 rules integration tests, 13 history/draw integration tests, 4 protocol tests, 18 engine unit tests, 19 engine integration tests, 0 doc tests |
+| `cargo test --workspace` | **93 passed, 0 failed** — 10 app unit tests (8 `PlayState`, 2 board keyboard/roving helpers), 6 asset/license integration tests, 8 core unit tests, 12 rules integration tests, 13 history/draw integration tests, 4 protocol tests, 3 wire-envelope tests, 18 engine unit tests, 19 engine integration tests, 0 doc tests |
+| `cargo check -p caw-and-check --features transport-probe` | Passed natively |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Passed, no warnings |
 | `$env:RUSTDOCFLAGS = "-D warnings"; cargo doc --workspace --no-deps` | Passed, no warnings |
 | `cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-protocol -p caw-and-check-engine --lib` | Passed |
-| `trunk build` | Succeeded; wrote debug bundle to `dist/` with copied `LICENSE` and `THIRD_PARTY_NOTICES.md` |
+| Wire Wasm checks without/with `transport-probe` | Passed |
+| Worker Wasm checks without/with `transport-probe` | Passed |
+| `trunk build` | Succeeded; wrote debug bundle to `dist/` with stable worker files and copied `LICENSE`/`THIRD_PARTY_NOTICES.md` |
 | `trunk build --release` | Succeeded; wrote release bundle to `dist/` |
+| Debug probe fixture build (`trunk build tests/browser/fixtures/transport_probe.html --dist dist-test`) | Succeeded |
+| Release probe fixture build (`trunk build tests/browser/fixtures/transport_probe.html --dist dist-test --release`) | Succeeded |
+| `cd tests/browser; npm ci; npm test` against debug artifacts | **18 passed, 0 failed** (6 tests × 3 browser projects) |
+| `cd tests/browser; npm test` against release artifacts | **18 passed, 0 failed** (6 tests × 3 browser projects) |
 
 The engine's TT score cutoffs are guarded by position key, halfmove clock and
 a repetition-context fingerprint; cached moves are still probed for ordering
@@ -116,9 +171,10 @@ fivefold/75-move/insufficient-material
 draws are automatic unless checkmate takes precedence. The root never claims a
 draw or returns a claim action; claimable root requests return a legal move.
 
-Native engine benchmark observations (default 4 MiB table budget; actual
-allocation 2,621,440 bytes / 65,536 entries after power-of-two rounding, release
-build, single-threaded; full table and caveats in
+Native engine benchmark observations recorded at Engine Core (unchanged here;
+default 4 MiB table budget; actual allocation 2,621,440 bytes / 65,536 entries
+after power-of-two rounding, release build, single-threaded; full table and
+caveats in
 [ADR-0008](decisions/0008-engine-core-protocol-and-profile-boundaries.md)):
 
 | Position | Depth 6 time / nodes | Depth 7 time / nodes |
@@ -137,11 +193,40 @@ runtime speed was not measured in this milestone. Depth 7 kiwipete exposed a
 truncated PV caused by direct-mapped table eviction (move and score remain
 valid; PV completeness is not guaranteed).
 
-**Browser verification note:** Engine Core changed no browser UI or Wasm app
-code, so the browser scenarios below were **not** re-run for this milestone;
-debug and release Trunk builds were re-run successfully. The browser results
-recorded next are from the Rules & History milestone and remain the latest UI
-browser verification.
+**Browser verification note:** Engine Browser Gates 1–2 did not change the
+local-practice board UI. The new dev-only Playwright results below cover worker
+packaging and transport boundaries; the Rules & History results after them
+remain the latest UI browser verification.
+
+### Browser verification results (Engine Browser Gates 1–2)
+
+`tests/browser/` contains 6 Playwright tests (`tests/packaging.spec.js` and
+`tests/transport.spec.js`) run against three configured projects:
+`chromium-managed` (Playwright-managed Chromium), `firefox-managed`
+(Playwright-managed Firefox) and `msedge-channel` (installed Microsoft Edge
+159.0.4402.78). Installed Google Chrome was unavailable, so the optional
+`chrome-channel` project was not configured/run. The Samsung Galaxy A52s 5G has
+not been tested for this milestone.
+
+Against both the debug production/fixture build pair and the release
+production/fixture build pair (after `npm ci` with the locked dependency),
+**18 tests passed per artifact set** (6 tests × 3 projects):
+
+- `packaging.spec.js` (3 tests): the production page does not fetch or start
+  the engine worker; root deployment serves `/engine_worker_loader.js`,
+  `/engine_worker.js` and `/engine_worker_bg.wasm` with JavaScript/Wasm MIME
+  types and no COOP/COEP headers; the separate worker is loaded lazily as a
+  module Worker on demand, reports `ready:1:1`, and disposes cleanly.
+- `transport.spec.js` (3 tests): all six `u64` boundary values (`0`, `1`,
+  `9007199254740991`, `9007199254740992`, `9223372036854775808`,
+  `18446744073709551615`) survive Rust → JS → Worker → Rust → JS → Rust as
+  `BigInt`; probe code is absent from production app/worker bundles; the
+  production worker rejects a search request with
+  `unsupported_message` and a message containing `search is not implemented`.
+
+The suite serves `dist/` at `http://127.0.0.1:4173` and `dist-test/` at
+`http://127.0.0.1:4174`; the fixture build enables `transport-probe` for the
+app and worker, while the production builds do not.
 
 ### Browser verification results (Rules & History; latest UI run)
 
@@ -331,8 +416,13 @@ Open <http://127.0.0.1:8080> in a browser with developer tools available.
 - The FEN panel is a read-only `<textarea>` so long positions wrap within the
   panel; it is not an editable position loader. FEN setup is only available in
   native tests through `Game::from_fen`/`Position::from_fen`, not in the UI.
-- Headless real-browser automation is useful for scenario checks, but the
-  project does not yet commit a browser test harness to the repository.
+- The committed Playwright harness under `tests/browser/` is development-only
+  and currently covers worker packaging and the `BigInt` transport boundary.
+  Broader board UI interaction checks remain a manual/scripted checklist and
+  should move into the harness as practical.
+- The production worker assets use stable unhashed filenames; when checking a
+  deployed site, confirm they are revalidated (not served as long-lived
+  immutable assets) as documented in `tests/browser/README.md`.
 
 ## Adding Tests in Later Milestones
 
@@ -340,15 +430,19 @@ Open <http://127.0.0.1:8080> in a browser with developer tools available.
   evaluation) belongs in `caw-and-check-core` and must have native
   unit/integration tests.
 - Engine protocol types belong in `caw-and-check-engine-protocol` with JSON
-  round-trip/validation tests; search/evaluation/profile logic belongs in
+  round-trip/validation tests; wire envelope/codec logic belongs in
+  `caw-and-check-engine-wire`; search/evaluation/profile logic belongs in
   `caw-and-check-engine` with native unit/integration tests and must keep core
   as the only rules source.
 - Controller/browser-independent UI state belongs in `src/play.rs` unit tests.
-- UI/browser behaviour should add automated tests where practical; until then,
-  every UI change must document manual verification at desktop, tablet and
-  mobile widths in its pull request. The planned browser-worker milestone will
-  add dev-only Playwright tests covering Chrome, Edge, Firefox and Android
-  Chrome, recording exact device/OS/browser/thermal/battery conditions for the
-  Samsung Galaxy A52s 5G reference device.
+- Browser worker, transport and UI behaviour should add automated tests where
+  practical; until then, every UI change must document manual verification at
+  desktop, tablet and mobile widths in its pull request. The dev-only
+  Playwright harness exists now, but the full Engine Browser milestone (engine
+  search handler, `ComputerSession`, preview opponent, PlayState/UI and
+  pair-takeback integration) and physical Android performance tests are still
+  unimplemented. When physical device testing begins, record exact
+  device/OS/browser/thermal/battery conditions for the Samsung Galaxy A52s 5G
+  reference device; it has not been tested for this milestone.
 - Every bug fix should add a regression test unless impossible; explain why in
   the pull request if not.

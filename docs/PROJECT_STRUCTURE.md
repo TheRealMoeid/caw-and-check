@@ -1,14 +1,17 @@
 # Project Structure
 
 This document maps the repository's directories and modules as they exist at
-the Engine Core milestone. For architectural reasoning and data flow see
+Engine Browser Gates 1 and 2 on `feat/engine-browser` (Engine Core is merged
+into `feature/foundation` through PR #3, merge commit
+`2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`; the full Engine Browser milestone
+is not complete). For architectural reasoning and data flow see
 [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Repository Tree
 
 ```text
 caw-and-check/                     # repository root (also the Cargo package root)
-├─ .gitignore                      # ignores target/, dist/, .trunk/ and local tool files
+├─ .gitignore                      # ignores target/, dist/, dist-test/, .trunk/, browser-test artifacts and local tool files
 ├─ Cargo.toml                      # workspace + caw-and-check application package
 ├─ Cargo.lock                      # pinned dependency graph (committed)
 ├─ Trunk.toml                      # Trunk build/watch/serve configuration
@@ -52,24 +55,34 @@ caw-and-check/                     # repository root (also the Cargo package roo
 │  ├─ engine-protocol/             # pure serializable engine contract (no rules or browser APIs)
 │  │  ├─ Cargo.toml                # depends on serde; serde_json in tests
 │  │  └─ src/lib.rs                # v1 request/response/limits/score/error types, LevelId, ProfileId
-│  └─ engine/                      # pure-Rust baseline engine (no Leptos/DOM)
-│     ├─ Cargo.toml                # depends on core + engine-protocol; serde_json in tests
-│     ├─ src/
-│     │  ├─ lib.rs                 # crate docs and exports
-│     │  ├─ clock.rs               # Clock, CancellationToken, CancelFlag, native-only SystemClock
-│     │  ├─ profile.rs             # preview-baseline profile, registry and limit resolution
-│     │  ├─ eval.rs                # classical tapered evaluation
-│     │  ├─ tt.rs                  # fixed-size generation/full-key transposition table
-│     │  ├─ search.rs              # iterative-deepening PVS, quiescence, limits, draws, PV
-│     │  ├─ engine.rs              # request validation and engine facade
-│     │  └─ bin/engine-bench.rs    # native development benchmark runner
-│     └─ tests/
-│        └─ engine.rs              # end-to-end request/search/limit/draw/error tests
+│  ├─ engine/                      # pure-Rust baseline engine (no Leptos/DOM)
+│  │  ├─ Cargo.toml                # depends on core + engine-protocol; serde_json in tests
+│  │  ├─ src/
+│  │  │  ├─ lib.rs                 # crate docs and exports
+│  │  │  ├─ clock.rs               # Clock, CancellationToken, CancelFlag, native-only SystemClock
+│  │  │  ├─ profile.rs             # preview-baseline profile, registry and limit resolution
+│  │  │  ├─ eval.rs                # classical tapered evaluation
+│  │  │  ├─ tt.rs                  # fixed-size generation/full-key transposition table
+│  │  │  ├─ search.rs              # iterative-deepening PVS, quiescence, limits, draws, PV
+│  │  │  ├─ engine.rs              # request validation and engine facade
+│  │  │  └─ bin/engine-bench.rs    # native development benchmark runner
+│  │  └─ tests/
+│  │     └─ engine.rs              # end-to-end request/search/limit/draw/error tests
+│  ├─ engine-wire/                 # versioned browser/worker transport boundary (no engine dependency)
+│  │  ├─ Cargo.toml                # depends on protocol + serde; wasm32: serde-wasm-bindgen + wasm-bindgen
+│  │  └─ src/lib.rs                # WireEnvelope/WireError, wasm32 BigInt codec, test-only transport probe
+│  └─ engine-worker/               # separate lazy dedicated module Web Worker package
+│     ├─ Cargo.toml                # wasm32-only dependencies; transport-probe feature
+│     └─ src/main.rs               # typed Ready handshake, envelope validation/error replies, probe echo; no search handler
 ├─ src/                            # caw-and-check Leptos application crate
-│  ├─ main.rs                      # binary entry: panic hook + mount()
-│  ├─ lib.rs                       # library entry, wasm32-only mount(), module exports
+│  ├─ main.rs                      # binary entry: panic hook, wasm32 probe link, mount()
+│  ├─ lib.rs                       # library entry, wasm32-only mount() and engine module, exports
 │  ├─ board.rs                     # ChessBoard roving-tabindex grid + promotion <dialog> + unit tests
 │  ├─ play.rs                      # PlayState controller, move-list/status helpers, unit tests
+│  ├─ engine/                      # browser-only worker service and probes (wasm32 only)
+│  │  ├─ mod.rs                    # module declarations; probe module feature-gated
+│  │  ├─ worker.rs                 # lazy WorkerEngine service; not connected to PlayState/UI
+│  │  └─ transport_probe.rs        # test-only wasm_bindgen probe exports (transport-probe feature)
 │  └─ components/
 │     ├─ mod.rs                    # component module declarations
 │     ├─ app.rs                    # App: provides PlayState and composes the screen
@@ -83,7 +96,16 @@ caw-and-check/                     # repository root (also the Cargo package roo
 ├─ styles/
 │  └─ main.css                     # tokens, font faces, layout, interactive/responsive rules
 ├─ tests/
-│  └─ foundation_assets.rs         # integration checks on assets, licenses and sources
+│  ├─ foundation_assets.rs         # integration checks on assets, licenses and sources
+│  └─ browser/                     # development-only Playwright harness (not shipped)
+│     ├─ package.json              # locked devDependency: @playwright/test 1.66.1
+│     ├─ package-lock.json         # npm lockfile used with npm ci
+│     ├─ playwright.config.mjs     # managed Chromium/Firefox + installed Edge/Chrome if found
+│     ├─ serve-dist.mjs            # static test server for dist/ and dist-test/
+│     ├─ fixtures/transport_probe.html  # test-feature app+worker build fixture
+│     ├─ tests/packaging.spec.js   # lazy worker, MIME/headers, Ready, dispose tests
+│     ├─ tests/transport.spec.js   # BigInt boundary round-trip and probe exclusion tests
+│     └─ README.md                 # harness setup, builds, commands and cache notes
 └─ docs/
    ├─ ARCHITECTURE.md              # architecture, dependencies, data flow, decisions
    ├─ PROJECT_STRUCTURE.md         # this file
@@ -98,7 +120,8 @@ caw-and-check/                     # repository root (also the Cargo package roo
       ├─ 0005-live-state-and-coach-decoupling.md
       ├─ 0006-shakmaty-rules-and-draws.md
       ├─ 0007-history-review-takeback.md
-      └─ 0008-engine-core-protocol-and-profile-boundaries.md
+      ├─ 0008-engine-core-protocol-and-profile-boundaries.md
+      └─ 0009-browser-worker-and-bigint-transport.md
 ```
 
 Generated and local-only paths (ignored by Git):
@@ -106,8 +129,11 @@ Generated and local-only paths (ignored by Git):
 | Path | Produced by | Notes |
 | --- | --- | --- |
 | `target/` | Cargo | Native and Wasm build artifacts |
-| `dist/` | `trunk build` / `trunk build --release` | Deployable static site, including copied `assets/`, `LICENSE` and `THIRD_PARTY_NOTICES.md` |
+| `dist/` | `trunk build` / `trunk build --release` | Deployable static site, including copied `assets/`, `LICENSE`/`THIRD_PARTY_NOTICES.md` and stable `engine_worker_loader.js`/`engine_worker.js`/`engine_worker_bg.wasm` |
+| `dist-test/` | Probe-fixture Trunk builds | Test-only static site with `transport-probe` enabled for app and worker |
 | `.trunk/` | Trunk | Optional local Trunk cache/metadata |
+| `tests/browser/node_modules/` | `npm ci` | Development-only locked browser-test dependencies (not shipped) |
+| `tests/browser/playwright-report/`, `tests/browser/test-results/` | `npm test` | Local Playwright reports/traces; not committed |
 | `.idea/`, `.vscode/`, `*.swp`, OS files | Local tools | Editor/OS artifacts |
 
 ## Module Responsibilities
@@ -117,12 +143,14 @@ Generated and local-only paths (ignored by Git):
 The root `Cargo.toml` is both the Cargo workspace definition and the browser
 application package. This keeps Trunk's default entry point (`index.html`) and
 `cargo build --target wasm32-unknown-unknown` at the repository root. The root
-package does not depend on `shakmaty`.
+package does not depend on `shakmaty` or `caw-and-check-engine`; on `wasm32` it
+depends directly on `caw-and-check-engine-protocol`,
+`caw-and-check-engine-wire`, `js-sys`, `wasm-bindgen` and `web-sys`.
 
 | File | Responsibility |
 | --- | --- |
-| `src/main.rs` | Installs `console_error_panic_hook` and calls `caw_and_check::mount()`. Compiled as the `caw-and-check` binary. |
-| `src/lib.rs` | Exposes `board`, `components`, `play`, `App` and `mount()`. `mount()` calls `leptos::mount::mount_to_body(App)` only on `wasm32`; native builds get a no-op so tests compile. |
+| `src/main.rs` | Installs `console_error_panic_hook` and calls `caw_and_check::mount()`. Compiled as the `caw-and-check` binary. The test-only `link_probe()` call is guarded by both `feature = "transport-probe"` and `target_arch = "wasm32"`. |
+| `src/lib.rs` | Exposes `board`, `components`, `play`, `App` and `mount()`; exposes the browser-only `engine` module on `wasm32` only. `mount()` calls `leptos::mount::mount_to_body(App)` only on `wasm32`; native builds get a no-op so tests compile. |
 | `src/play.rs` | `PlayState`: separate signals for the live `Game`, `ReviewCursor`, selection, active board square, promotion prompt, pending confirmation and About dialog; handles clicks, promotions, review navigation, draw claims, takeback/new-game confirmations and display helpers (including check/checkmate king square) plus native unit tests. |
 | `src/board.rs` | `ChessBoard`: accessible grid of 64 square buttons with single-Tab-stop roving `tabindex`, arrow-key focus/active-square movement, Enter/Space activation, ARIA labels/states and legal-target/capture/check/last-move styling; `PromotionPicker` is a native focus-managed `<dialog>` with labelled Q/R/B/N choices, Cancel and destination focus restoration. Piece images come from `Piece::asset_path`; includes arrow-neighbor and roving-tabindex unit tests. |
 | `src/components/mod.rs` | Declares the component submodules. |
@@ -134,8 +162,11 @@ package does not depend on `shakmaty`.
 | `src/components/side_panel.rs` | `SidePanel`: provided `Untitled.png`, real move list grouped in rows, first/previous/next/latest review navigation and read-only FEN `<textarea>`. |
 | `src/components/coach_dock.rs` | `CoachDock`: static Rook portrait, name, role, quote and scope note; no dialogue engine. |
 | `src/components/icons.rs` | `Icon`: inline decorative SVG glyphs for navigation and controls (including first/previous/next/last). |
+| `src/engine/mod.rs` | Browser-only module declarations for the worker service and feature-gated transport probe; separated from `PlayState` because it owns browser `Worker` objects, not chess state. |
+| `src/engine/worker.rs` | `WorkerEngine` lazy dedicated module Worker service: `Absent`/`Starting`/`Ready`/`Busy`/`Failed`/`Disposed` states, typed `WorkerEvent`, one in-flight message, explicit `start`/`send`/`dispose`; not called by the app UI or `PlayState` yet. |
+| `src/engine/transport_probe.rs` | Test-only wasm-bindgen exports under `transport-probe` for worker packaging and six `u64`/`BigInt` transport-probe round-trips; absent from production builds. |
 | `styles/main.css` | `@font-face` declarations, CSS custom properties, layout, interactive board/promotion-dialog/move-list/dialog states, responsive rules and reduced-motion handling. |
-| `index.html` | Trunk entry document: metadata, favicon, CSS link, asset `copy-dir`, `copy-file` directives for `LICENSE` and `THIRD_PARTY_NOTICES.md`, and `<noscript>` fallback. |
+| `index.html` | Trunk entry document: metadata, favicon, CSS link, asset `copy-dir`, `copy-file` directives for `LICENSE` and `THIRD_PARTY_NOTICES.md`, root app Rust target, separate worker Rust target (`data-type="worker"`, loader shim), and `<noscript>` fallback. |
 
 ### Pure domain crate — `caw-and-check-core`
 
@@ -182,6 +213,29 @@ natively and for `wasm32-unknown-unknown` (Wasm build omits native
 | `src/bin/engine-bench.rs` | Native development/calibration benchmark binary over six fixed positions; not bundled in the app. |
 | `tests/engine.rs` | End-to-end tests: mate-in-one, quiet-move checkmate precedence over move-count draws, KQK forced mate, free capture, promotion, opening legality, zero budgets, cancellation, hard/soft fake-clock deadlines, node ceiling, determinism/TT on-off, terminal and claimable-draw positions, same-FEN different-history repetition fixtures, repetition TT-on/off agreement, invalid history lengths, 50-move avoidance and structured errors. |
 
+### Wire crate — `caw-and-check-engine-wire`
+
+`crates/engine-wire` depends on `caw-and-check-engine-protocol` and `serde`,
+plus target-specific `serde-wasm-bindgen` and `wasm-bindgen` on `wasm32`. It
+never depends on a concrete engine, rules or character data. The
+`transport-probe` feature adds test-only fixtures and no production
+functionality.
+
+| File | Responsibility |
+| --- | --- |
+| `src/lib.rs` | `WIRE_VERSION = 1`, `WireKind`, `WireErrorCode`/`WireError`, versioned `WireEnvelope` constructors/validation, `wasm32` `codec::encode`/`decode` using `serde-wasm-bindgen` with large integers as `BigInt` and maps as plain objects, feature-gated six-value transport-probe fixtures, and unit tests (`cargo test -p caw-and-check-engine-wire`). |
+
+### Worker crate — `caw-and-check-engine-worker`
+
+`crates/engine-worker` has `wasm32` target dependencies on protocol and wire
+crates, `console_error_panic_hook`, `js-sys`, `wasm-bindgen` and `web-sys`; it
+does not depend on `caw-and-check-engine` yet. It builds as the `engine_worker`
+binary and is bundled by Trunk as a separate module Web Worker.
+
+| File | Responsibility |
+| --- | --- |
+| `src/main.rs` | Worker entry: installs panic hook, obtains `DedicatedWorkerGlobalScope`, installs one message handler, decodes/validates envelopes, replies with structured transport errors for malformed/unsupported/version-mismatched messages, sends typed `Ready`, echoes synthetic fixtures only with `transport-probe`; production `SearchRequest` receives `UnsupportedMessage` because no search handler exists yet. |
+
 ### Assets, styles and tests
 
 | Path | Responsibility |
@@ -192,6 +246,7 @@ natively and for `wasm32-unknown-unknown` (Wasm build omits native
 | `assets/brand/favicon.svg` | Original brand favicon referenced by `index.html`. |
 | `assets/Untitled.png` | User-supplied analysis-panel image, copied unchanged. |
 | `tests/foundation_assets.rs` | Integration tests: all 12 Sahne SVGs exist with original viewBox and no remote references; MIT-0 license retained; `Untitled.png` signature and 517 × 609 dimensions; shell/license assets exist; `LICENSE` and `THIRD_PARTY_NOTICES.md` are copied by Trunk and embedded in the About dialog; runtime sources contain no remote URLs. |
+| `tests/browser/` | Development-only Playwright harness: locked `@playwright/test 1.66.1` devDependency (`npm ci`), static server for `dist/` and `dist-test/`, probe fixture page, worker packaging tests and `BigInt` boundary/probe-isolation tests. Not required to build/run the app and not shipped. |
 
 ### Documentation
 
@@ -205,51 +260,66 @@ natively and for `wasm32-unknown-unknown` (Wasm build omits native
 | `docs/PROJECT_STRUCTURE.md` | This directory/module map. |
 | `docs/ROADMAP.md` | Completed, current, planned and blocked work. |
 | `docs/TESTING.md` | Test categories, exact commands, browser verification checklist and known gaps. |
-| `docs/decisions/` | ADR index and accepted records (0001–0008). |
+| `docs/decisions/` | ADR index and accepted records (0001–0009). |
 
 ## Dependency Direction
 
+In the list below, `A ──► B` means crate/package `A` depends on `B`:
+
 ```text
-crates/chess-core (pure Rust; depends on shakmaty + arrayvec)
-        ▲
-        ├───────────────────────────────┐
-        │ rules/types only              │ rules/types only
-crates/engine-protocol             crates/engine (search/eval/TT/profiles)
-(plain serde data)  ◄──────────────┘ depends on protocol
-        ▲
-        │ future app/worker uses protocol only (not connected yet)
-src/ (Leptos components + PlayState + board + mount)
-        ▲
-        │ compiled and bundled by
-Trunk ──┴──► dist/ (hashed JS/WASM/CSS + copies of assets/, LICENSE, THIRD_PARTY_NOTICES.md)
+src/ app (caw-and-check)        ──► caw-and-check-core
+                                ──► caw-and-check-engine-protocol  (wasm32 only)
+                                ──► caw-and-check-engine-wire      (wasm32 only; which ──► protocol)
+crates/engine-worker            ──► caw-and-check-engine-protocol  (wasm32 only)
+                                ──► caw-and-check-engine-wire      (wasm32 only)
+crates/engine-wire              ──► caw-and-check-engine-protocol
+crates/engine                   ──► caw-and-check-core
+                                ──► caw-and-check-engine-protocol
+crates/engine-protocol          (no workspace crate dependencies)
+crates/chess-core               (shakmaty + arrayvec only)
 ```
 
-- `caw-and-check` depends on `caw-and-check-core`; the core crate must never
-  depend on the UI crate, Leptos, browser APIs, the engine or the protocol.
+- `caw-and-check` depends on `caw-and-check-core`, and on `wasm32` also on
+  protocol and wire types plus browser bindings; it does **not** depend on
+  `caw-and-check-engine`. The core crate must never depend on the UI crate,
+  Leptos, browser APIs, the engine, the wire or the protocol.
 - `caw-and-check-engine` depends on core (for rules/positions) and
   `caw-and-check-engine-protocol` (for request/result data). It must never
-  depend on Leptos, browser APIs, the app or character data.
+  depend on Leptos, browser APIs, the app, the wire or character data.
 - `caw-and-check-engine-protocol` contains plain serializable data only; it
   must not depend on rules, search, browser APIs or character data.
-- The app does not yet depend on the engine or protocol; that connection is
-  planned for the separate browser-worker milestone.
+- `caw-and-check-engine-wire` is the boundary adapter around protocol types; it
+  may depend on protocol and serialization but never on the engine, rules or
+  character data. Its `wasm32` codec keeps `BigInt` for large integers and uses
+  structured clone, not JSON.
+- `caw-and-check-engine-worker` is a separate wasm32 module Web Worker package
+  with protocol/wire/browser bindings; it does not depend on
+  `caw-and-check-engine` yet and has no engine search handler.
 - `shakmaty` is declared only by `caw-and-check-core`; UI and engine code use
   core types. `arrayvec` is declared only by core; `serde_json` is a dev-only
-  test dependency of the protocol/engine crates.
+  test dependency of the protocol/engine crates. `serde-wasm-bindgen`,
+  `js-sys`, `wasm-bindgen` and `web-sys` are target-specific (`wasm32`) browser
+  dependencies. `@playwright/test` is a development-only harness dependency in
+  `tests/browser/`, not a shipped package.
 - CSS and components reference local assets; no source file in `src/` or
   `styles/` may contain an `http://` or `https://` URL (checked by tests).
 - Documentation links may use absolute URLs to upstream projects, but the
   running app does not fetch them.
+- Trunk compiles the app and worker from `index.html` and emits `dist/` with
+  hashed app assets, stable worker assets and copies of assets/licences;
+  `tests/browser/fixtures/transport_probe.html` emits the separate test-only
+  `dist-test/` build.
 
 ## Planned Structure Changes
 
 No placeholder folders or crates exist for future work. Depending on milestone
 approval, later changes are expected to add:
 
-- a lazy Wasm worker/bridge and preview computer-mode UI using the protocol;
+- the engine search handler in the worker, `ComputerSession`, preview
+  computer-mode UI/PlayState integration and pair-takeback integration;
 - coach/dialogue modules or crates and the future 30-level profile ladder;
 - lesson content, progression and optional browser-local persistence;
 - clocks/rated play and possibly fuller dead-position/claim handling;
-- dev-only browser test harness if it can be maintained cleanly.
+- broader browser UI tests and physical Android performance verification.
 
 Each addition should update this document and, when significant, add an ADR.
