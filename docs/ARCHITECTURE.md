@@ -1,11 +1,12 @@
 # Architecture
 
 This document describes the architecture that exists **today** at Engine
-Browser Gates 1 and 2 on `feat/engine-browser` (Engine Core is merged into
-`feature/foundation` through PR #3, merge commit
-`2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`) and separates it clearly from
-design contracts for later milestones. The full Engine Browser milestone is
-not complete. For file-level detail see
+Browser Gates 1 and 2, merged into `feature/foundation` through PR #4 (merge
+commit `9d67ff1cf2e30eeddb2efe93bf23cb102106df4f`), after Engine Core (PR #3,
+merge commit `2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`) and Rules & History. It
+separates the implemented architecture clearly from design contracts for later
+milestones; the full Engine Browser milestone is not complete. For file-level
+detail see
 [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md); for major decisions see the
 [ADRs](decisions/README.md).
 
@@ -314,9 +315,10 @@ Detailed reasoning is in
 ## Engine Core and Browser Transport Architecture
 
 Engine Core (merged) provides the pure engine and protocol crates behind a
-replaceable boundary. Engine Browser Gates 1–2 (on `feat/engine-browser`, not
-merged) add the wire envelope and worker package; engine search is not yet
-connected to the worker:
+replaceable boundary. Engine Browser Gates 1–2 (merged into `feature/foundation`
+through PR #4, merge commit `9d67ff1cf2e30eeddb2efe93bf23cb102106df4f`) add the
+wire envelope and worker package; engine search is not yet connected to the
+worker:
 
 ```text
 caw-and-check app (wasm32)          caw-and-check-engine-worker (wasm32)
@@ -587,9 +589,10 @@ map can associate levels with other characters without changing engine code. No
 30-level ladder, calibration suite, dialogue bank or character roster is
 implemented yet.
 
-### Browser engine worker and preview computer mode (Gates 1–2 implemented)
+### Browser engine worker and preview computer mode (Gates 1–2 merged)
 
-Engine Browser Gates 1–2 on `feat/engine-browser` implement separate worker
+Engine Browser Gates 1–2, merged into `feature/foundation` through PR #4 (merge
+commit `9d67ff1cf2e30eeddb2efe93bf23cb102106df4f`), implement separate worker
 packaging, the versioned wire envelope/`BigInt` codec and the dev-only
 Playwright harness for packaging and transport. The remaining milestone work is
 **not yet implemented**: the engine search handler in the worker,
@@ -642,10 +645,12 @@ takeback in local practice and resets on a new game.
 - The dev-only Playwright harness in `tests/browser/` runs 6 tests against
   three projects (Playwright-managed Chromium, Playwright-managed Firefox and
   installed Microsoft Edge), giving 18 passed per artifact set for both debug
-  and release builds. Installed Google Chrome was unavailable and the Samsung
-  Galaxy A52s 5G has not been tested. These tests cover worker packaging,
-  production/probe isolation and `BigInt` transport boundaries, not a computer
-  opponent.
+  and release builds in the recorded local Windows run. Installed Google Chrome
+  was unavailable and the Samsung Galaxy A52s 5G has not been tested. The
+  GitHub Actions CI workflow is configured to run the same tests with managed
+  Chromium and Firefox only (12 per artifact set); it does not use installed
+  Chrome or Edge. These tests cover worker packaging, production/probe
+  isolation and `BigInt` transport boundaries, not a computer opponent.
 - Manual browser verification against a local static server still checks
   layout, asset loading, fonts, offlining and interactive/accessibility states
   at desktop, tablet and mobile widths. The last UI browser pass was Rules &

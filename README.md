@@ -15,8 +15,9 @@ Duolingo or any other chess or learning product.
 
 **Engine Core is merged into `feature/foundation` through PR #3 (merge commit
 `2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`). Engine Browser Gates 1 and 2 are
-implemented on `feat/engine-browser` and await review; the full Engine Browser
-milestone is not complete.**
+merged into `feature/foundation` through PR #4 (merge commit
+`9d67ff1cf2e30eeddb2efe93bf23cb102106df4f`); the full Engine Browser milestone
+is not complete.**
 
 The repository currently contains a working two-sided local practice board,
 its rules/history foundation, a pure-Rust baseline engine core, and the
@@ -142,7 +143,7 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md) for milestone status and scope.
 | Runtime helper | `console_error_panic_hook` 0.1.7 (app and `wasm32` worker) |
 | Styling | Hand-authored responsive CSS in `styles/main.css`; no CSS framework |
 | Assets | Vendored SVG pieces, original SVG artwork, self-hosted TTF fonts, PNG |
-| Testing | `cargo test`, `cargo fmt`, `cargo clippy`, `cargo doc`, `trunk build`; dev-only Playwright harness via `npm ci` / `npm test` in `tests/browser/` |
+| Testing | `cargo test`, `cargo fmt`, `cargo clippy`, `cargo doc`, `trunk build`; dev-only Playwright harness via `npm ci` / `npm test` in `tests/browser/`; GitHub Actions CI in `.github/workflows/ci.yml` |
 
 The app crate never depends on `shakmaty` directly; rules, notation, history
 and draw results arrive through core types. On `wasm32` the app depends on the
@@ -183,8 +184,9 @@ and
   159.0.4402.78; installed Google Chrome was unavailable and was not tested, and
   the Samsung Galaxy A52s 5G has not been tested for this milestone.
 - Optional, for the development-only browser harness only: Node.js (24.22.3
-  verified) with the locked `tests/browser/` package installed via `npm ci`.
-  Node.js is not required to build or run the app.
+  used for the recorded local verification; CI pins 24.24.0) with the locked
+  `tests/browser/` package installed via `npm ci`. Node.js is not required to
+  build or run the app.
 
 ## Installation
 
@@ -246,10 +248,20 @@ With `transport-probe` enabled, the wire/worker Wasm checks use
 and
 `cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-worker --bin engine_worker --features transport-probe`.
 For the development-only browser harness (from `tests/browser/`), install the
-locked dependencies with `npm ci`, build the production debug and probe
-fixture artifacts, run `npm test` with `serve-dist.mjs` serving `dist/` and
-`dist-test/`, then repeat after the release and release-probe builds. Full
-commands and coverage are in [`docs/TESTING.md`](docs/TESTING.md).
+locked dependencies with `npm ci`, build the debug production and probe fixture
+artifacts, run `npm test` with `serve-dist.mjs` serving `dist/` and `dist-test/`,
+then repeat after the release production and probe builds. Full commands and
+coverage are in [`docs/TESTING.md`](docs/TESTING.md).
+
+GitHub Actions CI is configured in
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) for pull requests
+targeting `feature/foundation` and pushes to `feature/foundation` and
+`ci/github-actions`. Its `rust-quality` job runs the Rust checks and strict
+Rustdoc; its `wasm-browser` job runs the Wasm and Trunk checks and Playwright
+with managed Chromium and Firefox against debug and release artifacts. CI does
+not replace manual browser checks or physical-device verification; browsers,
+scope and local reproduction are documented in
+[`docs/TESTING.md`](docs/TESTING.md#github-actions-ci).
 
 At Engine Browser Gates 1–2, `cargo test --workspace` reports **93 passed, 0
 failed**: 10 app unit tests (8 `PlayState` controller tests and 2 board
@@ -273,7 +285,10 @@ packaging, root deployment/MIME/cache-relevant assets, production absence of
 probe code, typed `Ready`, and `BigInt` transport boundaries; they do not test
 a computer opponent. The last full UI browser verification remains Rules &
 History at desktop 1440 × 1100, tablet 820 × 1100, mobile 390 × 844 and
-minimum-width 320 × 844. See [`docs/TESTING.md`](docs/TESTING.md).
+minimum-width 320 × 844. The GitHub Actions workflow is configured to run the
+six browser tests only with Playwright-managed Chromium and Firefox (12 per
+artifact set) and does not use the optional installed Chrome or Edge channels.
+See [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Production Build
 

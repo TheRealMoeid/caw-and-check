@@ -1,16 +1,19 @@
 # Project Structure
 
 This document maps the repository's directories and modules as they exist at
-Engine Browser Gates 1 and 2 on `feat/engine-browser` (Engine Core is merged
-into `feature/foundation` through PR #3, merge commit
-`2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`; the full Engine Browser milestone
-is not complete). For architectural reasoning and data flow see
-[`ARCHITECTURE.md`](ARCHITECTURE.md).
+Engine Browser Gates 1 and 2, merged into `feature/foundation` through PR #4
+(merge commit `9d67ff1cf2e30eeddb2efe93bf23cb102106df4f`), after Engine Core
+(PR #3, merge commit `2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`). The full
+Engine Browser milestone is not complete. For architectural reasoning and data
+flow see [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Repository Tree
 
 ```text
 caw-and-check/                     # repository root (also the Cargo package root)
+├─ .github/
+│  └─ workflows/
+│     └─ ci.yml                    # GitHub Actions rust-quality and wasm-browser CI
 ├─ .gitignore                      # ignores target/, dist/, dist-test/, .trunk/, browser-test artifacts and local tool files
 ├─ Cargo.toml                      # workspace + caw-and-check application package
 ├─ Cargo.lock                      # pinned dependency graph (committed)
@@ -247,6 +250,7 @@ binary and is bundled by Trunk as a separate module Web Worker.
 | `assets/Untitled.png` | User-supplied analysis-panel image, copied unchanged. |
 | `tests/foundation_assets.rs` | Integration tests: all 12 Sahne SVGs exist with original viewBox and no remote references; MIT-0 license retained; `Untitled.png` signature and 517 × 609 dimensions; shell/license assets exist; `LICENSE` and `THIRD_PARTY_NOTICES.md` are copied by Trunk and embedded in the About dialog; runtime sources contain no remote URLs. |
 | `tests/browser/` | Development-only Playwright harness: locked `@playwright/test 1.66.1` devDependency (`npm ci`), static server for `dist/` and `dist-test/`, probe fixture page, worker packaging tests and `BigInt` boundary/probe-isolation tests. Not required to build/run the app and not shipped. |
+| `.github/workflows/ci.yml` | GitHub Actions CI on `ubuntu-24.04` with `rust-quality` and `wasm-browser` jobs: Rust checks, Wasm checks, debug/release Trunk builds and managed Chromium/Firefox Playwright runs. No deployment or publishing. |
 
 ### Documentation
 
@@ -259,7 +263,7 @@ binary and is bundled by Trunk as a separate module Web Worker.
 | `docs/ARCHITECTURE.md` | Architecture, boundaries, important dependencies, data flow, rules/history semantics, design decisions and future contracts. |
 | `docs/PROJECT_STRUCTURE.md` | This directory/module map. |
 | `docs/ROADMAP.md` | Completed, current, planned and blocked work. |
-| `docs/TESTING.md` | Test categories, exact commands, browser verification checklist and known gaps. |
+| `docs/TESTING.md` | Test categories, exact commands, GitHub Actions CI scope/reproduction, browser verification checklist and known gaps. |
 | `docs/decisions/` | ADR index and accepted records (0001–0009). |
 
 ## Dependency Direction

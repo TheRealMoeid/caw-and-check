@@ -6,10 +6,11 @@ or verification procedures change.
 
 Engine Core is merged into `feature/foundation` through PR #3 (merge commit
 `2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`). Engine Browser Gates 1 and 2 are
-implemented on `feat/engine-browser`; the separate worker package, versioned
-wire envelope, `BigInt` codec and browser verification harness exist. The app
-depends on protocol and wire types but not on `caw-and-check-engine`; the
-worker does not execute engine search yet. `ComputerSession`, the preview
+merged into `feature/foundation` through PR #4 (merge commit
+`9d67ff1cf2e30eeddb2efe93bf23cb102106df4f`); the separate worker package,
+versioned wire envelope, `BigInt` codec and browser verification harness exist.
+The app depends on protocol and wire types but not on `caw-and-check-engine`;
+the worker does not execute engine search yet. `ComputerSession`, the preview
 opponent, PlayState/UI integration, pair-takeback integration and physical
 Android performance tests (including the Samsung Galaxy A52s 5G) remain
 unimplemented, so the full Engine Browser milestone is not complete.
@@ -35,6 +36,7 @@ unimplemented, so the full Engine Browser milestone is not complete.
 | Native engine benchmark | Development measurement of fixed positions, node counts, durations, scores and PVs; not a correctness gate and not bundled | `cargo run --release -p caw-and-check-engine --bin engine-bench` |
 | Browser bundle builds | Trunk compiles the app and separate worker into loadable static bundles in debug and release modes, including copied `LICENSE`/`THIRD_PARTY_NOTICES.md` and stable worker loader/JS/Wasm files; probe-fixture builds enable the test-only feature | `trunk build`, `trunk build --release`, probe-fixture builds below |
 | Browser verification harness (dev-only) | Root worker assets and MIME types, no isolation headers, lazy module Worker startup and typed `Ready`, `BigInt` boundary round-trips through the real worker, probe absence from production; 6 tests across configured browser projects | `cd tests/browser; npm ci; npm test` |
+| GitHub Actions CI | Rust formatting, tests, native probe check, Clippy, strict Rustdoc, five Wasm checks, four Trunk builds and managed Chromium/Firefox Playwright runs against debug and release artifacts | [GitHub Actions CI](#github-actions-ci) |
 | Manual browser verification | Layout, asset loading, fonts, responsive behaviour, interactive play/review/draw/takeback/dialog states, accessibility labels and console/network health in a real browser | Checklist below |
 
 Engine Browser Gates 1–2 include worker packaging, the wire envelope/`BigInt`
@@ -59,9 +61,11 @@ Playwright harness where practical.
   unavailable and was not tested. The Samsung Galaxy A52s 5G has not been tested
   for this milestone.
 - Optional, for the development-only browser harness only: Node.js 24.22.3
-  (verified), `npm ci` in `tests/browser/` to install locked
-  `@playwright/test` 1.66.1, and `npx playwright install chromium firefox` for
-  Playwright-managed browsers. These are not required to build or run the app.
+  (used for recorded local results; CI pins 24.24.0), `npm ci` in
+  `tests/browser/` to install locked `@playwright/test` 1.66.1, and
+  `npx playwright install chromium firefox` for Playwright-managed browsers
+  (CI adds `--with-deps` on Linux). These are not required to build or run the
+  app.
 
 ```powershell
 rustup target add wasm32-unknown-unknown
@@ -70,7 +74,8 @@ trunk --version
 
 ## Exact Commands
 
-Run all of these from the repository root in PowerShell:
+Run the Rust checks and debug Trunk builds from the repository root in
+PowerShell:
 
 ```powershell
 cargo fmt --all -- --check
@@ -85,9 +90,7 @@ cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-wire --featu
 cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-worker --bin engine_worker
 cargo check --target wasm32-unknown-unknown -p caw-and-check-engine-worker --bin engine_worker --features transport-probe
 trunk build
-trunk build --release
 trunk build tests/browser/fixtures/transport_probe.html --dist dist-test
-trunk build tests/browser/fixtures/transport_probe.html --dist dist-test --release
 ```
 
 Then, from `tests/browser/`:
@@ -98,12 +101,25 @@ npx playwright install chromium firefox   # once, if managed browsers are absent
 npm test
 ```
 
+Return to the repository root and build the release production/fixture pair:
+
+```powershell
+trunk build --release
+trunk build tests/browser/fixtures/transport_probe.html --dist dist-test --release
+```
+
+Then, from `tests/browser/` again:
+
+```powershell
+npm test
+```
+
 The Playwright config starts static servers for `dist/` at
 `http://127.0.0.1:4173` and `dist-test/` at `http://127.0.0.1:4174` with
 `serve-dist.mjs` (JavaScript as `text/javascript`, Wasm as `application/wasm`,
-no COOP/COEP headers). Run `npm test` once with the debug production/fixture
-builds in place, then rebuild release production/fixture artifacts and run it
-again. On Trunk 0.22.3, `--release` must come after the fixture target
+no COOP/COEP headers). Test the debug production/fixture pair before replacing
+it with the release pair, then test the release pair. On Trunk 0.22.3,
+`--release` must come after the fixture target
 (`trunk build tests/browser/fixtures/transport_probe.html --dist dist-test --release`).
 
 `RUSTDOCFLAGS` persists for the rest of the PowerShell session; start a fresh
@@ -138,12 +154,61 @@ cargo doc --workspace --no-deps --open
 `trunk build --release` optimizes the Wasm bundle and writes the deployable
 site to `dist/`. Neither `target/` nor `dist/` is committed.
 
+## GitHub Actions CI
+
+The workflow in `.github/workflows/ci.yml` is configured to run on pull requests
+targeting `feature/foundation` and pushes to `feature/foundation` and
+`ci/github-actions`. It has two independent `ubuntu-24.04` jobs:
+
+- `rust-quality` (20-minute timeout): `cargo fmt --all -- --check`,
+  `cargo test --workspace`,
+  `cargo check -p caw-and-check --features transport-probe`,
+  `cargo clippy --workspace --all-targets -- -D warnings` and
+  `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`.
+- `wasm-browser` (40-minute timeout): the five `wasm32-unknown-unknown` checks,
+  debug Trunk production and probe builds, `npm test` against those debug
+  artifacts, release Trunk production and probe builds, then `npm test` against
+  the release artifacts. Builds stay sequential and debug tests finish before
+  release builds overwrite `dist/` or `dist-test/`.
+
+Both jobs use Rust 1.100.1. The browser job installs Trunk 0.22.3 from the
+official Linux release binary after SHA-256 verification, sets up Node.js
+24.24.0 with the npm cache keyed from `tests/browser/package-lock.json`, runs
+`npm ci`, installs Playwright-managed Chromium and Firefox with
+`npx playwright install --with-deps chromium firefox`, and uses the locked
+`@playwright/test` 1.66.1. Cargo registry downloads are cached; Cargo `target/`
+and Playwright browsers are not cached. The workflow uses workflow-level
+`contents: read` permissions, cancels superseded runs within the same PR/ref
+concurrency group, and has no secrets. When a step fails, retained Playwright
+traces from `tests/browser/test-results/` are uploaded as the
+`playwright-results` artifact for seven days when present.
+
+CI uses only Playwright-managed Chromium (`chromium-managed`) and Firefox
+(`firefox-managed`). It does not install or use Google Chrome or Microsoft Edge;
+the config's Windows-only channel detection does not select `chrome-channel` or
+`msedge-channel` on Linux. With the current 6 tests, each artifact set runs 12
+tests (6 × 2) and a full successful workflow runs 24 tests across debug and
+release. These counts are derived from the suite and configuration, not
+hardcoded into the workflow, so new tests are picked up automatically.
+
+To reproduce the CI sequence locally, run the commands in
+[Exact Commands](#exact-commands) in order with the pinned tool versions above.
+On Linux, include `--with-deps` in the Playwright browser installation; on
+Windows, the no-`--with-deps` command shown above is the local equivalent.
+CI success does not cover the manual browser checklist below, optional locally
+installed Chrome/Edge channels, or physical-device verification (including the
+Samsung Galaxy A52s 5G). The workflow does not configure branch protection or
+required checks; configure those separately only after the workflow has been
+merged and its actual check names have been verified.
+
 ## Current Results (Engine Browser Gates 1–2)
 
 Recorded on 2027-01-01 on Windows 11 Pro (build 26200), AMD Ryzen 7 6800H
 (8 cores/16 logical threads, 3.2 GHz max), 15.2 GB usable RAM, Rust 1.100.1,
 Cargo 1.100.1, Trunk 0.22.3, Node.js 24.22.3 and `@playwright/test` 1.66.1
-(Engine Browser Gates 1–2 correction revision on `feat/engine-browser`):
+(local Windows verification for Engine Browser Gates 1–2, which are merged into
+`feature/foundation` through PR #4, merge commit
+`9d67ff1cf2e30eeddb2efe93bf23cb102106df4f`):
 
 | Command | Result |
 | --- | --- |
@@ -161,6 +226,9 @@ Cargo 1.100.1, Trunk 0.22.3, Node.js 24.22.3 and `@playwright/test` 1.66.1
 | Release probe fixture build (`trunk build tests/browser/fixtures/transport_probe.html --dist dist-test --release`) | Succeeded |
 | `cd tests/browser; npm ci; npm test` against debug artifacts | **18 passed, 0 failed** (6 tests × 3 browser projects) |
 | `cd tests/browser; npm test` against release artifacts | **18 passed, 0 failed** (6 tests × 3 browser projects) |
+
+These are local Windows results, not GitHub Actions results. CI uses the two
+managed browser projects described above (12 tests per artifact set).
 
 The engine's TT score cutoffs are guarded by position key, halfmove clock and
 a repetition-context fingerprint; cached moves are still probed for ordering
@@ -200,13 +268,14 @@ remain the latest UI browser verification.
 
 ### Browser verification results (Engine Browser Gates 1–2)
 
-`tests/browser/` contains 6 Playwright tests (`tests/packaging.spec.js` and
-`tests/transport.spec.js`) run against three configured projects:
-`chromium-managed` (Playwright-managed Chromium), `firefox-managed`
-(Playwright-managed Firefox) and `msedge-channel` (installed Microsoft Edge
-159.0.4402.78). Installed Google Chrome was unavailable, so the optional
-`chrome-channel` project was not configured/run. The Samsung Galaxy A52s 5G has
-not been tested for this milestone.
+These local Windows results predate CI. `tests/browser/` contains 6 Playwright
+tests (`tests/packaging.spec.js` and `tests/transport.spec.js`) run against
+three configured projects: `chromium-managed` (Playwright-managed Chromium),
+`firefox-managed` (Playwright-managed Firefox) and `msedge-channel` (installed
+Microsoft Edge 159.0.4402.78). Installed Google Chrome was unavailable, so the
+optional `chrome-channel` project was not configured/run. CI runs only the two
+managed projects. The Samsung Galaxy A52s 5G has not been tested for this
+milestone.
 
 Against both the debug production/fixture build pair and the release
 production/fixture build pair (after `npm ci` with the locked dependency),

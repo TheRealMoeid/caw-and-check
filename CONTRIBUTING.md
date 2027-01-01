@@ -4,10 +4,10 @@ Thanks for helping Caw & Check become a better chess learning game. This guide
 covers the development environment, project conventions, testing expectations
 and contribution workflow.
 
-The project is currently at **Engine Browser Gates 1 and 2** on
-`feat/engine-browser` (awaiting review). Engine Core is merged into
-`feature/foundation` through PR #3 (merge commit
-`2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`), after Rules & History. The
+The project is currently at **Engine Browser Gates 1 and 2**, merged into
+`feature/foundation` through PR #4 (merge commit
+`9d67ff1cf2e30eeddb2efe93bf23cb102106df4f`), after Engine Core (PR #3, merge
+commit `2cb73465ef7c0c0b2243fd09aad3f3abed1b9818`) and Rules & History. The
 repository contains a two-sided local practice board with legal moves, draw
 rules, real move history and read-only review; pure-Rust engine, protocol and
 wire crates; a separate lazy-loaded Wasm Web Worker package; a versioned
@@ -32,10 +32,11 @@ an issue or maintainer discussion says otherwise. See
   Rust 1.85+.
 - Trunk 0.22.3
 - A modern browser for manual verification
-- Optional for the development-only browser harness: Node.js 24.22.3 (verified)
-  and the locked `tests/browser/` dependencies installed with `npm ci`
-  (`@playwright/test` 1.66.1), plus Playwright-managed Chromium and Firefox
-  browsers. These are not required to build or run the app and are not shipped.
+- Optional for the development-only browser harness: Node.js 24.22.3 (used for
+  the recorded local verification; CI pins 24.24.0) and the locked
+  `tests/browser/` dependencies installed with `npm ci` (`@playwright/test`
+  1.66.1), plus Playwright-managed Chromium and Firefox browsers. These are not
+  required to build or run the app and are not shipped.
 
 Set up the toolchain and target:
 
@@ -237,6 +238,28 @@ fixtures built into `dist/` and `dist-test/`.
   in the pull request.
 - Update `docs/TESTING.md` when test categories, commands or verification steps
   change.
+
+### Continuous integration
+
+The GitHub Actions workflow in `.github/workflows/ci.yml` is configured for pull
+requests targeting `feature/foundation` and pushes to `feature/foundation` and
+`ci/github-actions`. It uses two `ubuntu-24.04` jobs with `contents: read`
+permissions: `rust-quality` runs formatting, workspace tests, the native probe
+check, Clippy and strict Rustdoc; `wasm-browser` runs the five Wasm checks, the
+debug and release production/probe Trunk builds and the Playwright suite with
+Playwright-managed Chromium and Firefox only. Rust 1.100.1, Trunk 0.22.3 and
+Node.js 24.24.0 are pinned, and npm uses the locked `tests/browser/` package.
+
+The workflow caches Cargo downloads and the npm package cache, cancels
+superseded runs, and retains Playwright failure traces for seven days. It adds
+no secrets, deployments, publishing, CodeQL, dependency-auditing or coverage
+services, and it does not configure branch protection. CI does not use locally
+installed Chrome or Edge and does not replace the manual browser checklist or
+physical-device verification (including the Samsung Galaxy A52s 5G). Exact
+commands, browser scope and local reproduction are documented in
+[`docs/TESTING.md`](docs/TESTING.md#github-actions-ci). Do not describe the
+workflow as an active required check before it has been merged and its actual
+check names have been verified in GitHub.
 
 ## Documentation Requirements
 

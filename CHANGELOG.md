@@ -68,7 +68,8 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
   calibration existed. This entry describes Engine Core only; the later Engine
   Browser Gates 1–2 work changes the browser architecture and is recorded
   separately below.
-- Engine Browser Gates 1–2 (on `feat/engine-browser`, not yet merged): added a
+- Engine Browser Gates 1–2 (merged into `feature/foundation` through PR #4,
+  merge commit `9d67ff1cf2e30eeddb2efe93bf23cb102106df4f`): added a
   separate `caw-and-check-engine-worker` crate built by Trunk as a lazy
   dedicated module Web Worker, emitting the stable files
   `engine_worker_loader.js`, `engine_worker.js` and `engine_worker_bg.wasm`.
@@ -102,6 +103,17 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
   search execution, `ComputerSession`, preview computer mode, `PlayState`/UI
   integration, pair-takeback integration and physical Android performance tests
   remain unimplemented.
+- Added the GitHub Actions CI workflow in `.github/workflows/ci.yml` for pull
+  requests targeting `feature/foundation` and pushes to `feature/foundation`
+  and `ci/github-actions`. The `rust-quality` and `wasm-browser` jobs run on
+  `ubuntu-24.04` with read-only repository permissions and cover Rust
+  formatting, workspace tests, native probe-feature compilation, Clippy, strict
+  Rustdoc, five Wasm checks, four debug/release Trunk builds (including the
+  test-only probe fixture) and Playwright with managed Chromium and Firefox
+  against both artifact sets. Playwright failure traces are retained for seven
+  days. The workflow adds no secrets, deployments, publishing, CodeQL, audits,
+  coverage services or branch-protection changes, and does not replace manual
+  browser or physical-device verification.
 
 ### Changed
 
@@ -137,6 +149,11 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
   Roadmap, Architecture, Project Structure, Testing and Contributing were
   synchronized with the implemented Engine Core milestone and remaining
   limitations.
+- Corrected documentation that still described Engine Browser Gates 1–2 as
+  awaiting review on `feat/engine-browser`; they are merged into
+  `feature/foundation` through PR #4. Documented the CI workflow, its
+  local-reproduction steps, managed Linux browsers and remaining manual or
+  physical-device checks.
 
 ### Fixed
 

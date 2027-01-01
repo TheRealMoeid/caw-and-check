@@ -88,15 +88,10 @@ Merged from `feat/engine-core` into `feature/foundation` (PR #3, merge commit
   coach/character work, browser worker, computer-opponent UI, books, tablebases,
   NNUE, threads or advanced pruning.
 
-Lessons, persistence and accounts remain future milestones.
+### Engine Browser Gates 1–2 — merged 2027-01-01
 
-## Current
-
-### Engine Browser Gates 1–2 on `feat/engine-browser` (awaiting review)
-
-Gates 1 and 2 of the Engine Browser milestone are implemented on
-`feat/engine-browser`, targeting `feature/foundation`; they are not merged and
-the full Engine Browser milestone is **not complete**. Delivered in these
+Merged from `feat/engine-browser` into `feature/foundation` through PR #4
+(merge commit `9d67ff1cf2e30eeddb2efe93bf23cb102106df4f`). Delivered in these
 gates:
 
 - Separate `caw-and-check-engine-worker` package built by Trunk as a lazy
@@ -114,12 +109,14 @@ gates:
   app depends on protocol/wire types but **not** on `caw-and-check-engine`,
   and the service is not yet connected to `PlayState` or any UI.
 - Development-only Playwright browser verification harness under
-  `tests/browser/` (locked `@playwright/test 1.66.1`, `npm ci`). Debug and
-  release verification each passed 18 tests (6 tests × 3 projects) using
-  Playwright-managed Chromium, Playwright-managed Firefox and installed
+  `tests/browser/` (locked `@playwright/test 1.66.1`, `npm ci`). Local Windows
+  debug and release verification each passed 18 tests (6 tests × 3 projects)
+  using Playwright-managed Chromium, Playwright-managed Firefox and installed
   Microsoft Edge 159.0.4402.78. Installed Google Chrome was unavailable and was
   not tested; the Samsung Galaxy A52s 5G has not been tested for this
-  milestone. No low-end or physical Android performance claim is made.
+  milestone. No low-end or physical Android performance claim is made. The
+  GitHub Actions CI workflow is configured to use only the two managed browser
+  projects, as documented in [`TESTING.md`](TESTING.md).
 - Native, Clippy, strict Rustdoc, Wasm, Trunk and browser-harness checks passed
   as recorded in [`TESTING.md`](TESTING.md).
 
@@ -130,7 +127,15 @@ integration, pair-takeback integration and physical Android performance tests.
 Worker-only execution remains the design contract: no main-thread fallback, no
 COOP/COEP or SharedArrayBuffer requirement, termination for cancellation, stale
 result rejection via correlation fields, and fixed memory bounds. Local practice
-remains the default mode.
+remains the default mode. The full Engine Browser milestone is **not complete**.
+
+Lessons, persistence and accounts remain future milestones.
+
+## Current
+
+No feature milestone is currently active. The remaining Engine Browser work
+listed above requires separate approval before implementation; CI
+infrastructure changes do not complete that milestone.
 
 ## Planned
 
