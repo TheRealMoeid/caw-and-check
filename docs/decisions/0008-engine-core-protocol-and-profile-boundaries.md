@@ -3,7 +3,36 @@
 - **Status:** Accepted (Engine Core milestone)
 - **Date:** 2026-12-30
 - **Revised:** 2026-12-31 (repetition-aware TT context, optional claimable draws, history validation)
+- **Implementation status updated:** 2027-01-01 (see below)
 - **Deciders:** Project owner
+
+## Implementation Status Update (2027-01-01)
+
+This update records later implementation status without rewriting the December
+2026 Engine Core decision preserved below.
+
+- **Engine Core merged:** PR #3 merged `feat/engine-core` into
+  `feature/foundation` at merge commit
+  `2cb73465ef7c0c0b2243fd09aad3f3abed1b9818` (2026-12-31).
+- **App consumption:** on `wasm32`, the root app now directly consumes
+  `caw-and-check-engine-protocol` and `caw-and-check-engine-wire` (plus
+  `wasm-bindgen`/browser bindings) to carry versioned transport messages. It
+  still does **not** depend on `caw-and-check-engine`, and there is no
+  main-thread search fallback.
+- **Worker connection in progress:** Engine Browser Gates 1–2 on
+  `feat/engine-browser` add the separate Trunk-built
+  `caw-and-check-engine-worker` package, the wire envelope/`BigInt` codec and an
+  app-side lazy `WorkerEngine` service. This is packaging and transport only:
+  the worker has no engine search handler yet, it rejects production
+  `SearchRequest` messages with `unsupported_message`, and `ComputerSession`,
+  preview computer mode, `PlayState`/UI integration, pair-takeback integration
+  and physical Android performance tests remain unimplemented. See
+  [ADR-0009](0009-browser-worker-and-bigint-transport.md). The full Engine
+  Browser milestone is not complete.
+- **Historical scope:** statements below about the app not depending on the
+  protocol, about browser reachability not existing, or about no browser worker
+  describe the Engine Core milestone (and earlier) as of 2026-12-30/31, not the
+  current `feat/engine-browser` architecture.
 
 ## Context
 
@@ -57,9 +86,11 @@ rewriting the UI. Relevant constraints:
    injected traits; native `SystemClock` is compiled only for non-Wasm targets,
    so the engine and protocol libraries compile for
    `wasm32-unknown-unknown` without a host clock.
-4. The **root app does not depend on the engine or protocol yet**. Binding a
-   lazy worker and preview computer mode is the separate, subsequent
-   `feat/engine-browser` milestone.
+4. The **root app does not depend on the engine** and, at the Engine Core
+   milestone, **did not yet depend on the protocol**. Binding a lazy worker and
+   preview computer mode is the separate, subsequent `feat/engine-browser`
+   milestone. (Current status differs for protocol/wire types on `wasm32`; see
+   the 2027-01-01 implementation-status update above.)
 
 ### Baseline search, evaluation and limits
 
@@ -207,6 +238,7 @@ work.
 - [`../TESTING.md`](../TESTING.md)
 - [`0005-live-state-and-coach-decoupling.md`](0005-live-state-and-coach-decoupling.md)
 - [`0006-shakmaty-rules-and-draws.md`](0006-shakmaty-rules-and-draws.md)
+- [`0009-browser-worker-and-bigint-transport.md`](0009-browser-worker-and-bigint-transport.md)
 - [`../../crates/engine-protocol/src/lib.rs`](../../crates/engine-protocol/src/lib.rs)
 - [`../../crates/engine/src/lib.rs`](../../crates/engine/src/lib.rs)
 - [`../../crates/engine/src/bin/engine-bench.rs`](../../crates/engine/src/bin/engine-bench.rs)

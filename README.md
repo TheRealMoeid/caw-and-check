@@ -153,8 +153,10 @@ serialization; the worker crate depends on the protocol and wire crates and
 browser bindings on `wasm32` (not on the engine yet). RustyNNUE is
 research/reference only and is not integrated. See
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), the
-[ADRs](docs/decisions/README.md) and
-[ADR-0008](docs/decisions/0008-engine-core-protocol-and-profile-boundaries.md).
+[ADRs](docs/decisions/README.md),
+[ADR-0008](docs/decisions/0008-engine-core-protocol-and-profile-boundaries.md)
+and
+[ADR-0009](docs/decisions/0009-browser-worker-and-bigint-transport.md).
 
 ## Prerequisites
 

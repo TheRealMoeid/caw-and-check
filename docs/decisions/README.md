@@ -16,7 +16,8 @@ affect future work; planned features are clearly marked as not implemented.
 | [0005](0005-live-state-and-coach-decoupling.md) | Separate live state from review history and bot strength from coach identity; 30-level product direction and internal-only rating hypotheses | Accepted (live/review separation and character-free engine profile model implemented; roster/dialogue remain design contracts) | 2026-12-22 (updated 2026-12-30) |
 | [0006](0006-shakmaty-rules-and-draws.md) | Use Shakmaty in the core crate for rules, FIDE-aware position equality and draw handling, with documented claim limitations | Accepted | 2026-12-29 |
 | [0007](0007-history-review-takeback.md) | Authoritative live `Game`, read-only `ReviewCursor`, explicit takeback/new-game confirmation and local-only history UI | Accepted | 2026-12-29 |
-| [0008](0008-engine-core-protocol-and-profile-boundaries.md) | Custom pure-Rust baseline engine behind versioned protocol and profile boundaries, with core as the only rules source and RustyNNUE deferred to research/reference | Accepted (Engine Core milestone) | 2026-12-30 |
+| [0008](0008-engine-core-protocol-and-profile-boundaries.md) | Custom pure-Rust baseline engine behind versioned protocol and profile boundaries, with core as the only rules source and RustyNNUE deferred to research/reference | Accepted (Engine Core milestone; implementation status updated 2027-01-01) | 2026-12-30 |
+| [0009](0009-browser-worker-and-bigint-transport.md) | Separate lazy Trunk-built module Worker, versioned `engine-wire` envelope with `BigInt` structured-clone transport, test-only probes, and approved terminate/recreate cancellation direction | Accepted (Engine Browser Gates 1–2 packaging/transport implemented; engine search, `ComputerSession`, UI integration and Android validation remain unimplemented) | 2027-01-01 |
 
 ## Convention
 

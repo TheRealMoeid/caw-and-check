@@ -64,7 +64,7 @@ engine search yet:
   engine core, protocol, wire envelope and vendored assets/licensing files; a
   native benchmark binary; and a development-only Playwright harness under
   `tests/browser/`;
-- this documentation set, including ADR-0008.
+- this documentation set, including ADR-0008 and ADR-0009.
 
 It deliberately does **not** yet contain an engine search handler in the
 worker, `ComputerSession`, preview computer-opponent UI, PlayState/UI
@@ -499,6 +499,13 @@ Detailed reasoning is recorded in the ADRs:
   custom pure-Rust baseline engine behind a versioned protocol and profile
   boundary, core as the only rules source, replaceable kernel and RustyNNUE
   deferred to research/reference.
+- [ADR-0009](decisions/0009-browser-worker-and-bigint-transport.md): separate
+  lazy Trunk-built module Worker, versioned `engine-wire` envelope with
+  `BigInt` structured-clone transport, test-only probes, deployment/cache
+  requirements and approved terminate/recreate cancellation direction.
+  Packaging and transport are implemented for Engine Browser Gates 1–2; engine
+  search, `ComputerSession`, UI integration and Android validation remain
+  unimplemented.
 
 ### Asset identity and piece sets
 

@@ -62,9 +62,46 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
   semantics — fixed-capacity `MoveList` (`arrayvec`), allocation-light
   `Position::legal_moves_list`, `Position::pieces`, Zobrist
   `Position::position_key` (legal en passant only), `Position::play_generated`,
-  `Position::is_insufficient_material` and `Game::positions`. The browser app
-  still does not depend on the engine or protocol crates; no browser worker,
-  computer-opponent UI, numbered ladder or calibration is included.
+  `Position::is_insufficient_material` and `Game::positions`. At that
+  historical milestone the browser app did not depend on the engine or protocol
+  crates, and no browser worker, computer-opponent UI, numbered ladder or
+  calibration existed. This entry describes Engine Core only; the later Engine
+  Browser Gates 1–2 work changes the browser architecture and is recorded
+  separately below.
+- Engine Browser Gates 1–2 (on `feat/engine-browser`, not yet merged): added a
+  separate `caw-and-check-engine-worker` crate built by Trunk as a lazy
+  dedicated module Web Worker, emitting the stable files
+  `engine_worker_loader.js`, `engine_worker.js` and `engine_worker_bg.wasm`.
+  The worker sends a typed `Ready` handshake and structured error replies. It
+  does not execute engine search yet: the production worker rejects
+  `SearchRequest` messages with `unsupported_message`.
+- Engine Browser Gates 1–2: added the `caw-and-check-engine-wire` crate with a
+  versioned envelope (`WIRE_VERSION = 1`) around unchanged protocol v1 payloads
+  and a `wasm32` `serde-wasm-bindgen` codec that serializes large integer types
+  as JavaScript `BigInt` and uses structured-clone transport rather than JSON.
+  On `wasm32` the app now consumes protocol and wire types plus browser
+  bindings, but it still does not depend on `caw-and-check-engine`; its
+  app-side lazy worker service (`WorkerEngine`) is not connected to `PlayState`
+  or the UI yet.
+- Engine Browser Gates 1–2: added test-only `transport-probe` fixtures
+  (excluded from production app and worker bundles) and a development-only
+  Playwright verification harness under `tests/browser/` using locked
+  `@playwright/test 1.66.1` (`npm ci`). Browser tests cover worker packaging,
+  root deployment/MIME behavior, production probe exclusion and exact `u64`
+  `BigInt` boundary transport; debug and release builds each passed 18 tests
+  (6 tests × 3 projects) against Playwright-managed Chromium, Playwright-managed
+  Firefox and installed Microsoft Edge 159.0.4402.78. Installed Google Chrome
+  was unavailable and was not tested; the Samsung Galaxy A52s 5G and physical
+  Android performance validation have not been tested for this milestone.
+- Engine Browser Gates 1–2: recorded the accepted packaging, transport and
+  cancellation direction in
+  [`ADR-0009`](docs/decisions/0009-browser-worker-and-bigint-transport.md) and
+  added a dated implementation-status update to
+  [`ADR-0008`](docs/decisions/0008-engine-core-protocol-and-profile-boundaries.md).
+  The full Engine Browser milestone is **not complete**: worker-side engine
+  search execution, `ComputerSession`, preview computer mode, `PlayState`/UI
+  integration, pair-takeback integration and physical Android performance tests
+  remain unimplemented.
 
 ### Changed
 
@@ -86,6 +123,10 @@ work lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).
   transitive packages. The Engine Core milestone added no third-party packages
   (the count remains 191) and updated the direct-dependency table for
   `arrayvec`, `serde` and `serde_json` plus the new local workspace crates.
+  Engine Browser Gates 1–2 added `serde-wasm-bindgen 0.6.5` to the Rust
+  inventory (now 192 third-party packages), updated the direct browser
+  dependency records, and recorded `@playwright/test 1.66.1` as
+  development-only harness tooling.
 - Documentation corrections for the current product direction: Rules & History
   is merged into `feature/foundation`; the plan is **30 distinct difficulty
   profiles** (not a 15-tier ladder or a 100–1500 displayed rating scale), with

@@ -120,7 +120,8 @@ caw-and-check/                     # repository root (also the Cargo package roo
       ├─ 0005-live-state-and-coach-decoupling.md
       ├─ 0006-shakmaty-rules-and-draws.md
       ├─ 0007-history-review-takeback.md
-      └─ 0008-engine-core-protocol-and-profile-boundaries.md
+      ├─ 0008-engine-core-protocol-and-profile-boundaries.md
+      └─ 0009-browser-worker-and-bigint-transport.md
 ```
 
 Generated and local-only paths (ignored by Git):
@@ -259,7 +260,7 @@ binary and is bundled by Trunk as a separate module Web Worker.
 | `docs/PROJECT_STRUCTURE.md` | This directory/module map. |
 | `docs/ROADMAP.md` | Completed, current, planned and blocked work. |
 | `docs/TESTING.md` | Test categories, exact commands, browser verification checklist and known gaps. |
-| `docs/decisions/` | ADR index and accepted records (0001–0008). |
+| `docs/decisions/` | ADR index and accepted records (0001–0009). |
 
 ## Dependency Direction
 
