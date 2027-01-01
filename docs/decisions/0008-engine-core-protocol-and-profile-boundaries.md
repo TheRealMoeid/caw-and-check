@@ -19,8 +19,9 @@ This update records later implementation status without rewriting the December
   `wasm-bindgen`/browser bindings) to carry versioned transport messages. It
   still does **not** depend on `caw-and-check-engine`, and there is no
   main-thread search fallback.
-- **Worker connection in progress:** Engine Browser Gates 1–2 on
-  `feat/engine-browser` add the separate Trunk-built
+- **Worker packaging and transport:** Engine Browser Gates 1–2, merged into
+  `feature/foundation` through PR #4 (merge commit
+  `9d67ff1cf2e30eeddb2efe93bf23cb102106df4f`), add the separate Trunk-built
   `caw-and-check-engine-worker` package, the wire envelope/`BigInt` codec and an
   app-side lazy `WorkerEngine` service. This is packaging and transport only:
   the worker has no engine search handler yet, it rejects production
@@ -32,7 +33,7 @@ This update records later implementation status without rewriting the December
 - **Historical scope:** statements below about the app not depending on the
   protocol, about browser reachability not existing, or about no browser worker
   describe the Engine Core milestone (and earlier) as of 2026-12-30/31, not the
-  current `feat/engine-browser` architecture.
+  current `feature/foundation` architecture.
 
 ## Context
 
